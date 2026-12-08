@@ -1,8 +1,8 @@
-# WorkBuddy Manager (WebUI) 设计与实施方案
+﻿# WorkBuddy Manager (WebUI) 设计与实施方案
 
 > **项目目标**：为 `workbuddy2api`（腾讯 CodeBuddy 转 OpenAI 代理）开发一套现代化的 Web 管理控制台，实现可视化多账号查看、一键扫码添加、全自动签到与状态监控。
 >
-> **UI 风格**：对标 **LDC（`linux-do/cdk`）** —— shadcn/ui + Tailwind 中性 zinc 灰阶，亮色为主/暗色可切，扁平克制、类 GitHub 的社区产品质感。
+> **UI 风格**：对标 **LDC（`上游UI库/cdk`）** —— shadcn/ui + Tailwind 中性 zinc 灰阶，亮色为主/暗色可切，扁平克制、类 GitHub 的社区产品质感。
 >
 > **技术底座**：Python FastAPI 后端 + Vue3 CDN 单文件前端（免构建），设计令牌完全复刻 LDC。
 
@@ -183,9 +183,9 @@ WebUI 的后端需要向 `workbuddy2api`（`127.0.0.1:7863`）拉取运行时状
 
 ---
 
-## 三、 UI 视觉规范 —— 对标 LDC (linux-do/cdk) 风格
+## 三、 UI 视觉规范 —— 对标 LDC (上游UI库/cdk) 风格
 
-> 设计来源：`https://github.com/linux-do/cdk`（LINUX DO CDK，714★，MIT）
+> 设计来源：`https://github.com/上游UI库/cdk`（LINUX DO CDK，714★，MIT）
 > 整体风格：**shadcn/ui (new-york) + Tailwind v4 + 中性 zinc 灰阶**，干净、克制、类 GitHub 的社区产品质感。**亮色为主、暗色可切**，不使用花哨霓虹/玻璃拟态。
 
 ### 1. 技术底座（严格对齐 LDC 原项目）
@@ -307,7 +307,7 @@ WebUI 的后端需要向 `workbuddy2api`（`127.0.0.1:7863`）拉取运行时状
 ┌────────────────────────────────────────────────────────────────────┐
 │ 昵称             UID        状态      Token 有效期      操作        │
 ├────────────────────────────────────────────────────────────────────┤
-│ ● 黑天鹅         89374***   🟢 在线   ▓▓▓▓▓▓░░ 47.2h   🎁 ⚡ 🗑️    │
+│ ● 开发者         89374***   🟢 在线   ▓▓▓▓▓▓░░ 47.2h   🎁 ⚡ 🗑️    │
 │ ● 张三           91203***   🟢 在线   ▓▓▓▓▓░░░ 31.8h   🎁 ⚡ 🗑️    │
 │ ● 测试号         88111***   🔴 过期   ░░░░░░░░ 已过期   🔑 🗑️      │
 └────────────────────────────────────────────────────────────────────┘
@@ -902,7 +902,7 @@ onMounted(() => {
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 
   <style>
-    /* ── LDC 设计令牌（取自 linux-do/cdk globals.css）── */
+    /* ── LDC 设计令牌（取自 上游UI库/cdk globals.css）── */
     :root {
       --radius: 0.625rem;
       --background: #ffffff;
