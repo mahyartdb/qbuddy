@@ -2131,9 +2131,6 @@ export default function SettingsLayout({children}: {children: React.ReactNode}) 
               {t('settings.aboutDesc')}
             </p>
             <p className="mt-3">
-              {t('settings.aboutCredits')}
-            </p>
-            <p className="mt-3">
               <RichText text={t('settings.aboutUsage')} />
             </p>
           </div>

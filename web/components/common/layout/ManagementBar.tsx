@@ -16,7 +16,6 @@ import {
   User,
   LogOut as LogOutIcon,
   ShieldAlert as ShieldAlertIcon,
-  Link2,
   FolderGit2,
   ChevronRight,
   Pin as PinIcon,
@@ -831,18 +830,6 @@ export function ManagementBar() {
                     <div className="text-[11px] font-medium text-muted-foreground">{t('profile.quickLinks')}</div>
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
-                        href="https://linux.do"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 rounded-full bg-muted px-3 py-2 transition-colors hover:bg-muted/80"
-                        title={t('profile.communityTitle')}
-                      >
-                        <div className="flex items-center gap-2">
-                          <Users className="size-3.5 text-foreground/60" />
-                          <span className="text-xs font-medium text-foreground">{t('profile.community')}</span>
-                        </div>
-                      </Link>
-                      <Link
                         href="https://github.com/Sliverkiss/workbuddy2api"
                         target="_blank"
                         rel="noopener noreferrer"
@@ -851,17 +838,6 @@ export function ManagementBar() {
                         <div className="flex items-center gap-2">
                           <FolderGit2 className="size-3.5 text-foreground/60" />
                           <span className="text-xs font-medium text-foreground">workbuddy2api</span>
-                        </div>
-                      </Link>
-                      <Link
-                        href="https://github.com/linux-do/cdk"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-2 rounded-full bg-muted px-3 py-2 transition-colors hover:bg-muted/80"
-                      >
-                        <div className="flex items-center gap-2">
-                          <Link2 className="size-3.5 text-foreground/60" />
-                          <span className="text-xs font-medium text-foreground">{t('profile.uiReference')}</span>
                         </div>
                       </Link>
                       <Link

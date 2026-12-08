@@ -16,7 +16,7 @@ A web console for [`workbuddy2api`](https://github.com/Sliverkiss/workbuddy2api)
 [![Issues](https://img.shields.io/github/issues/mahyartdb/qbuddy?color=f59e0b&label=Issues)](https://github.com/mahyartdb/qbuddy/issues)
 [![Stars](https://img.shields.io/github/stars/mahyartdb/qbuddy?color=f5c542&label=Stars)](https://github.com/mahyartdb/qbuddy)
 
-**English** · [简体中文](README.zh.md) ｜ Documented and discussed in the [LINUX DO](https://opensource.community) community
+**English** · [简体中文](README.zh.md)
 
 <p align="center">
   <strong>⚠️ Intended use:</strong> this project is only for managing accounts that <strong>you or your family members have voluntarily authorized</strong>. Bulk registration, account trading, registration-on-behalf, SMS-code farming, account theft, bypassing platform risk controls, resale, or any for-profit use are prohibited. By using this project you agree to the <a href="#intended-use--disclaimer">full disclaimer</a>.
@@ -322,9 +322,6 @@ release notes, and creates a Release with the archives attached.
 
 ## Credits
 
-- [**LINUX DO**](https://opensource.community) — the community where this project is published and discussed
-- [**opensource-ui/cdk**](https://github.com/opensource-ui/cdk) (MIT) — design tokens and floating
-  dock component; this project's UI follows its visual language
 - [**Sliverkiss/workbuddy2api**](https://github.com/Sliverkiss/workbuddy2api) — the account
   pool and OpenAI-compatible proxy underneath (MIT; its source is distributed with
   this project's releases)

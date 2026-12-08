@@ -27,7 +27,7 @@ MODELS = [
 
 # 模拟几个账号，便于查看账号页与仪表盘（uid 与演示 auth 文件名对应）
 ACCOUNTS = [
-    {'uid': '89374120', 'nickname': '黑天鹅', 'healthy': True, 'disabled': False,
+    {'uid': '89374120', 'nickname': 'DevAccount', 'healthy': True, 'disabled': False,
      'in_flight': 0, 'cooling': False, 'success_count': 4128, 'err_total': 6, 'credits': 1300},
     {'uid': '91203877', 'nickname': '测试号', 'healthy': True, 'disabled': False,
      'in_flight': 0, 'cooling': False, 'success_count': 236, 'err_total': 11, 'credits': 148},
