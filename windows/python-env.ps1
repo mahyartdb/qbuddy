@@ -1,9 +1,9 @@
-﻿# WorkBuddy Manager —— Python 解释器解析（供其他脚本 dot-source 使用）
-# 预置运行时（.runtime\python，随安装包分发）优先；uv 建的虚拟环境（.venv）兜底。
+﻿# WorkBuddy Manager - Python interpreter resolution (dot-sourced by the other scripts)
+# Bundled runtime (.runtime\python, shipped in the installer) first; uv venv (.venv) as fallback.
 
-# 禁止用户级 site-packages 覆盖预置运行时的依赖（issue #268）：
-# 用户目录里旧版 typing_extensions 等包会排在 .runtime 前面，首次运行自检
-# 直接 ImportError。所有 dot-source 本文件的启动/更新脚本都继承这个设置。
+# Block user site-packages from overriding the bundled runtime (issue #268): stale packages in the
+# user profile (e.g. an old typing_extensions) sort ahead of .runtime and the first-run import check
+# dies with ImportError. Every script that dot-sources this file inherits the setting.
 $env:PYTHONNOUSERSITE = '1'
 
 function Get-WbPython {

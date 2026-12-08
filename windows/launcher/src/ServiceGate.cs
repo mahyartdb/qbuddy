@@ -10,7 +10,7 @@ using System.Text.RegularExpressions;
 
 namespace WorkBuddyLauncher
 {
-    /// 异步运行 PowerShell 脚本（prepare.ps1 / service-tools.ps1），输出行与退出码通过回调上报。
+    /// Runs a PowerShell script (prepare.ps1 / service-tools.ps1) asynchronously; output lines and the exit code are reported through callbacks.
     internal sealed class ScriptRunner
     {
         private Process _process;
@@ -53,7 +53,7 @@ namespace WorkBuddyLauncher
             process.BeginErrorReadLine();
         }
 
-        /// 同步等待脚本结束（卸载等短流程使用），返回退出码。
+        /// Runs a script and waits for it (short flows such as uninstall); returns the exit code.
         public static int RunWait(string scriptPath, string[] scriptArgs)
         {
             using (Process process = Process.Start(BuildStartInfo(scriptPath, scriptArgs, false)))
@@ -82,25 +82,24 @@ namespace WorkBuddyLauncher
             {
                 psi.RedirectStandardOutput = true;
                 psi.RedirectStandardError = true;
-                // Windows PowerShell 5.1 按**控制台输出代码页**写管道：中文 Windows
-                // 默认 GBK（OEM 代码页），但系统开了「Beta 版：使用 Unicode UTF-8
-                // 提供全球语言支持」之后变成 UTF-8（issue #306 的现场）。所以用
-                // Console.OutputEncoding 的代码页解码，而不是直接取 OEM 代码页——
-                // 后者在 UTF-8 系统上会把中文解成乱码。
+                // Windows PowerShell 5.1 writes a pipe in the **console output code page**: GBK (the OEM code page)
+                // on Chinese Windows by default, but UTF-8 once the system option "Beta: Use Unicode UTF-8 for worldwide
+                // language support" is on (the situation in issue #306). So decode with the Console.OutputEncoding code page
+                // rather than the OEM code page directly: the latter garbles Chinese on a UTF-8 system.
                 psi.StandardOutputEncoding = ConsoleOutputEncoding();
                 psi.StandardErrorEncoding = ConsoleOutputEncoding();
             }
             return psi;
         }
 
-        /// 当前控制台的输出编码。
+        /// The current console\'s output encoding.
         ///
-        /// 取 `Console.OutputEncoding`（PowerShell 写管道用的就是它），而不是
-        /// `CultureInfo.CurrentCulture.TextInfo.OEMCodePage`：
-        ///   · 中文 Windows 默认 OEM 是 936(GBK)，与 PowerShell 一致；
-        ///   · 开了「Unicode UTF-8 全球语言支持」后控制台改成 65001(UTF-8)，
-        ///     再按 GBK 解码就是满屏乱码（issue #306）。
-        /// 取不到时（无控制台的启动方式）退回 OEM 代码页，保持原行为。
+        /// Uses `Console.OutputEncoding` (what PowerShell writes the pipe with), not
+        /// `CultureInfo.CurrentCulture.TextInfo.OEMCodePage`:
+        ///   · Chinese Windows defaults to OEM 936 (GBK), matching PowerShell;
+        ///   · with "Unicode UTF-8 worldwide language support" on, the console switches to 65001 (UTF-8) and
+        ///     ///     decoding as GBK produces garbage (issue #306).
+        /// When it cannot be read (started without a console) it falls back to the OEM code page, the old behavior.
         private static Encoding ConsoleOutputEncoding()
         {
             try
@@ -114,7 +113,7 @@ namespace WorkBuddyLauncher
         }
     }
 
-    /// 通过 /api/healthz 判断面板服务是否已就绪。
+    /// Checks /api/healthz to tell whether the panel service is ready.
     internal static class HealthProbe
     {
         public static bool Check(string connectHost, int port, int timeoutMs)
@@ -137,11 +136,11 @@ namespace WorkBuddyLauncher
         }
     }
 
-    /// 目标端口是否已被占用（用与监听等效的地址试绑定判断）。
+    /// Whether the target port is already in use (trial-binds with the listen-equivalent address).
     internal static class PortCheck
     {
-        /// 入参是**监听地址**（不是连接地址）：通配地址必须映射到对应的 Any，
-        /// 否则「服务监听 0.0.0.0、却拿 127.0.0.1 试绑」会把占用中的端口判成空闲。
+        /// Takes the **listen address** (not the connect address): a wildcard must map to its matching Any,
+        /// otherwise "service listens on 0.0.0.0 but we trial-bind 127.0.0.1" reports a busy port as free.
         public static bool InUse(string bindHost, int port)
         {
             try
@@ -159,11 +158,11 @@ namespace WorkBuddyLauncher
         }
     }
 
-    /// 取首次启动生成的管理员账号。
+    /// Reads the admin account generated on first start.
     ///
-    /// 优先读 data\initial-admin-password.txt（issue #179）：服务端把随机密码
-    /// 落了一份明文，就是为了让「日志那条记录已经翻过去了」也能取回。日志退为
-    /// 次选来源 —— err.log 会被轮转，也可能被用户手工清过。
+    /// Reads data\\initial-admin-password.txt first (issue #179): the server writes the random password there in
+    /// plaintext precisely so it can still be recovered once the log line has rotated away. The log is the
+    /// secondary source: err.log is rotated and may have been cleared by hand.
     internal static class InitialCredentials
     {
         public static bool TryExtract(string errLogPath, out string username, out string password)
@@ -179,8 +178,8 @@ namespace WorkBuddyLauncher
             return TryExtractFromLog(errLogPath, out username, out password);
         }
 
-        /// 落盘文件与 err.log 同级（都在 data\ 下）。文件不存在 = 已改过密码或
-        /// 走了 WB_ADMIN_PASSWORD，两种情况下都返回 false 是正确的。
+        /// The password file sits next to err.log (both under data\\). No file means the password was changed or
+        /// WB_ADMIN_PASSWORD was used; returning false is right in both cases.
         private static bool TryReadPasswordFile(string errLogPath, out string password)
         {
             password = null;
@@ -212,7 +211,7 @@ namespace WorkBuddyLauncher
             try
             {
                 if (!File.Exists(errLogPath)) { return false; }
-                // err.log 正被 uvicorn 以写模式持有，必须以 ReadWrite 共享打开，否则 IOException
+                // err.log is held open for writing by uvicorn; open with ReadWrite sharing or get an IOException
                 string[] lines;
                 using (var stream = new FileStream(errLogPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
                 using (var reader = new StreamReader(stream, Encoding.UTF8))
@@ -222,7 +221,9 @@ namespace WorkBuddyLauncher
                     while ((line = reader.ReadLine()) != null) { collected.Add(line); }
                     lines = collected.ToArray();
                 }
-                // 从尾部往前找：日志可能含多次安装的记录，取最新一次
+                // Search backwards from the end: the log may hold entries from several installs, so take the newest.
+                // The Chinese literals below must match the server's log output (server/security.py prints it in
+                // Chinese); do not translate them.
                 for (int i = lines.Length - 1; i >= 0; i--)
                 {
                     if (lines[i].IndexOf("已生成初始管理员账号", StringComparison.Ordinal) < 0) { continue; }

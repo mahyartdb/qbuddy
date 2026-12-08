@@ -1,117 +1,139 @@
-# Windows 启动脚本
+# Windows scripts
 
-双击或命令行运行这里的脚本，管理**本机原生部署**的 WorkBuddy Manager
-（Docker 部署用不到它们，见仓库根目录的 `docker-compose.yml`）。
+Double-click these scripts or run them from a command line to manage a **native deployment
+of WorkBuddy Manager on this machine**. Docker deployments do not use them; see
+`docker-compose.yml` in the repository root.
 
-| 脚本 | 作用 |
+| Script | Purpose |
 |---|---|
-| `start.cmd` | 前台启动面板（**关掉窗口即停**），顺带拉起上游网关；首次运行会自动生成 `.env`、初始化上游 `config.json`、准备 Python 虚拟环境 |
-| `stop.cmd` | 停掉面板与上游网关 |
-| `update.cmd` | 一键更新：下载发布包 → **核对发布页 sha256（拿不到就拒绝安装）** → 解压到临时目录校验 → 整体替换 `server/` 与 `web/out/` → 同步依赖 |
-| `service-tools.ps1` | 后台常驻方式：`start` / `stop` / `status` / `restart`（日志写 `data\manager.out.log`） |
+| `start.cmd` | Starts the panel in the foreground (**closing the window stops it**) and brings up the upstream gateway with it. The first run also generates `.env`, initializes the upstream `config.json` and prepares the Python virtual environment |
+| `stop.cmd` | Stops the panel and the upstream gateway |
+| `update.cmd` | One-click update: download the release package → **verify its sha256 against the release page (the install is refused when the digest cannot be obtained)** → extract to a temporary folder and verify → replace `server/` and `web/out/` wholesale → sync dependencies |
+| `service-tools.ps1` | Background mode: `start` / `stop` / `status` / `restart` (logs go to `data\manager.out.log`) |
 
 ```powershell
-# 在前台看日志地跑（等价于双击 start.cmd）
+# Run in the foreground and watch the log (same as double-clicking start.cmd)
 .\windows\start.cmd
 
-# 后台常驻
+# Run in the background
 powershell -ExecutionPolicy Bypass -File .\windows\service-tools.ps1 start
 powershell -ExecutionPolicy Bypass -File .\windows\service-tools.ps1 status
 ```
 
-**更新脚本本身要从仓库取。** 发布包里不带这个目录（这些脚本是给本机原生部署用的，
-跟着你的路径与习惯走），`update.ps1` 更新前后还会把它们备份到 `.tools\scripts_backup`
-再按名字还原回这里 —— 也就是说它**不会**被发布包替换。
+**Get the update script itself from the repository.** The release package does not ship this
+folder (these scripts serve your native deployment and follow your own paths and habits), and
+`update.ps1` backs them up to `.tools\scripts_backup` before an update and restores them here
+by name afterwards. In other words, a release package **never** replaces them.
 
-v1.0.86 起发布包不再带 `.sig`，仓库里的 `update.ps1` 也从「验签」改成了「核对 sha256」。
-2.2.1 起这一步是**失败即拒绝**：拿不到发布页摘要、或摘要与包不一致，都不会继续安装。
-只在确认包确实来自官方发布页时，才可加 `-AllowUnverified` 强制继续（会大声警告）。
-所以用 `update.cmd` 的用户请**从仓库重新取一次本目录的脚本**（或改用面板的
-「设置 → 系统更新」，那条路走的是已经改好的 Python 更新器）：停在旧脚本上，v1.0.87
-起的新版本会被它自己拦下（「缺少对应的数字签名文件」）。
+Since v1.0.86 the release package no longer ships a `.sig`, and the `update.ps1` in the
+repository switched from "verify the signature" to "verify the sha256". Since 2.2.1 this step
+is **fail-closed**: if the release-page digest cannot be obtained, or the digest does not
+match the package, the install does not continue. Add `-AllowUnverified` to force it to
+continue only when you are sure the package came from the official release page (it prints a
+loud warning). So if you use `update.cmd`, **fetch this folder's scripts from the repository
+again** (or use the panel's updater under Settings > System update, which runs the
+already-updated Python updater): if you stay on the old scripts, versions from v1.0.87 onward
+are rejected by the old script itself ("missing the corresponding digital signature file").
 
-**这个目录不能挪。** 脚本按「自己所在目录的上一级」当项目根，去找 `server/`、
-`web/out`、`.env`、`upstream/`；`update.ps1` 更新前后还会把这一套脚本备份到
-`.tools\scripts_backup` 再按名字还原回**这里**。把它挪到别处（或把脚本单独复制出去）
-会变成「启动时报找不到 .venv / 更新后根目录多出一套脚本」这类问题。
+**This folder cannot be moved.** The scripts treat the parent of their own folder as the
+project root, where they look for `server/`, `web/out`, `.env` and `upstream/`; `update.ps1`
+also backs this set of scripts up to `.tools\scripts_backup` before an update and restores
+them by name **here** afterwards. Moving the folder elsewhere (or copying a script out on its
+own) causes problems such as "start reports .venv not found" or "a second set of scripts
+appears in the root after an update".
 
-前置条件与原生模式的边界（更新上游不可用、手动构建 `wb2api.exe` 等）见
-[`deploy/windows-native/README.md`](../deploy/windows-native/README.md) 与
-[`deploy/README.md`](../deploy/README.md) 的「Windows 原生部署」一节。
+For the prerequisites and the limits of native mode (upstream update not available, building
+`wb2api.exe` by hand, and so on), see
+[`deploy/windows-native/README.md`](../deploy/windows-native/README.md) and the
+"Windows native deployment" section of [`deploy/README.md`](../deploy/README.md).
 
-## 启动器（安装版）
+## Launcher (installed version)
 
-`launcher/` 是一个把上面这套脚本包成图形界面的安装器 + 启动器，产出**单文件 exe**：
+`launcher/` is an installer + launcher that wraps the scripts above in a graphical interface
+and produces a **single-file exe**:
 
-| 产物 | 作用 |
+| Artifact | Purpose |
 |---|---|
-| `build.ps1` | 从源码构建安装包：组装 payload、编译上游 `wb2api.exe`（本机无 Go 时自动下载便携工具链）、预置 Python 3.11 运行时与依赖、csc 编译 |
-| `dist\WorkBuddyManagerSetup.exe` | 双击进入安装向导：选择目录安装、生成桌面与开始菜单快捷方式、注册「设置 → 应用」卸载入口 |
-| `dist\WorkBuddyManagerSetup.exe.sha256` | 安装包的 SHA-256（与 CI 产物同构）；分发后可用 `certutil -hashfile WorkBuddyManagerSetup.exe SHA256` 核对 |
-| 安装目录里的 `WorkBuddyManager.exe` | 控制窗口：启动 / 重启 / 关闭项目、运行状态、修改监听 IP 与端口、打开面板、勾选「开机自动启动（静默驻留托盘）」、点「检查更新」下载并校验新安装包；点 X 可选最小化到托盘或退出（可记住选择） |
-| 安装目录里的 `Uninstall.exe` | 卸载程序：停止服务、清理快捷方式与注册表（含开机自启项），可选保留账号与配置数据 |
+| `build.ps1` | Builds the installer from source: assembles the payload, compiles the upstream `wb2api.exe` (downloads a portable Go toolchain when the machine has no Go), bundles the Python 3.11 runtime and dependencies, compiles with csc |
+| `dist\WorkBuddyManagerSetup.exe` | Double-click to open the install wizard: choose a folder to install into, create desktop and Start menu shortcuts, register the uninstall entry under Settings > Apps |
+| `dist\WorkBuddyManagerSetup.exe.sha256` | SHA-256 of the installer (same layout as the CI artifact); after distribution, verify it with `certutil -hashfile WorkBuddyManagerSetup.exe SHA256` |
+| `WorkBuddyManager.exe` in the install folder | Control window: start / restart / stop the project, run status, change the listen IP and port, open the panel, tick "Start at sign-in (silent, in the tray)", click "Check for Updates" to download and verify the new installer; clicking X lets you choose minimize to tray or exit (and remembers the choice) |
+| `Uninstall.exe` in the install folder | Uninstaller: stops the service, removes the shortcuts and registry entries (including the autostart entry), and can keep account and configuration data |
 
 ```powershell
-# 构建安装包（产物在 windows\launcher\dist\）
+# Build the installer (output goes to windows\launcher\dist\)
 powershell -ExecutionPolicy Bypass -File windows\launcher\build.ps1
 ```
 
-安装包内嵌全部运行环境（Python 解释器与依赖、上游网关二进制、前端产物），
-目标机器**无需安装 Python / Node / Go**，安装后即可直接启动。构建细节见
-[`launcher/build.ps1`](launcher/build.ps1) 顶部注释。
+The installer embeds the whole runtime environment (Python interpreter and dependencies,
+upstream gateway binary, frontend build), so the target machine **does not need Python, Node
+or Go installed** and can start right after installing. For build details, see the comments
+at the top of [`launcher/build.ps1`](launcher/build.ps1).
 
-### 安装目录与卸载（两点要知道）
+### Install folder and uninstalling (two things to know)
 
-**安装目录**：向导里选中的文件夹被当作**父目录**，程序装进它的 `WorkBuddyManager`
-子目录（例如选 `D:\workspace` → 实际装到 `D:\workspace\WorkBuddyManager`）。
-两种例外按原样使用：选中的目录本身已经是本程序的安装目录（覆盖安装），或者它的名字
-就叫 `WorkBuddyManager`。
+**Install folder**: the folder you select in the wizard is treated as the **parent folder**;
+the program is installed into its `WorkBuddyManager` subfolder (for example, selecting
+`D:\workspace` installs into `D:\workspace\WorkBuddyManager`). Two cases are used as they
+are: the selected folder is already this program's install folder (an overwrite install), or
+its name is already `WorkBuddyManager`.
 
-**卸载只删自己的东西**：安装时会把「这个程序放下了哪些文件」写进安装目录里的
-`WorkBuddyManager.install.txt`；卸载只删清单里登记的、以及程序自有目录（`server`、
-`web`、`upstream`、`data`、`.runtime` 等）里的文件。**任何不属于本程序的文件都会被
-原样保留**，并在卸载完成页列出来。在不是安装目录的地方运行卸载（例如把它复制到别处
-再点）会直接拒绝，不动任何文件。
+**Uninstalling deletes only its own files**: during installation, "which files this program
+placed" is written to `WorkBuddyManager.install.txt` in the install folder; uninstalling
+deletes only the files listed there and the files inside the program's own folders (`server`,
+`web`, `upstream`, `data`, `.runtime` and so on). **Any file that does not belong to this
+program is left untouched** and listed on the uninstall completion page. Running the
+uninstaller from somewhere that is not an install folder (for example, after copying it
+elsewhere) is refused outright, and no file is touched.
 
-### 发布资产、第三方来源与安全提示
+### Release assets, third-party sources and security notes
 
-发版时 `.github/workflows/release.yml` 会跑两个作业：Ubuntu 上打 `.tar.gz` / `.zip`
-发布包，Windows 上（`installer` 作业）构建并上传 `WorkBuddyManagerSetup.exe` 与它的
-`.sha256`。构建脚本自己取依赖，所以不需要在 runner 上预装 Go 或 Python。
+A release runs two jobs in `.github/workflows/release.yml`: Ubuntu builds the `.tar.gz` /
+`.zip` release packages, and Windows (the `installer` job) builds and uploads
+`WorkBuddyManagerSetup.exe` with its `.sha256`. The build script fetches its own
+dependencies, so Go and Python do not need to be preinstalled on the runner.
 
-**该资产偶尔会缺失**：Windows 作业失败时它不会出现在 Release 里（发布包本身不受影响），
-这时按上面的命令自己构建一次即可。已经发布的版本不会因为重跑工作流而换掉产物 ——
-发布说明里的 sha256 是对用户的承诺，换掉字节流会让所有人的更新校验失败。
+**This asset is occasionally missing**: when the Windows job fails, it does not appear in the
+Release (the release packages themselves are unaffected); in that case, build it once
+yourself with the command above. The assets of an already published version are not replaced
+by rerunning the workflow: the sha256 in the release notes is a promise to users, and
+swapping the bytes would make everyone's update verification fail.
 
-默认构建的第三方来源如下：
+Third-party sources of a default build:
 
-- **Python**：来自 [Astral python-build-standalone](https://github.com/astral-sh/python-build-standalone)
-  的 CPython 3.11 Windows x64 MSVC `install_only_stripped` 运行时。脚本优先解析最新的
-  3.11 匹配包，网络解析失败时回退到 `3.11.17+20261009`；构建日志会打印实际下载 URL。
-  Python 的 `LICENSE.txt` 会随 `.runtime\python\` 一起打包，构建脚本在预置运行时
-  缺少该文件时拒绝复用/打包。
-- **上游网关**：从固定的
-  [上游源码载体](https://github.com/mahyartdb/qbuddy/releases/download/upstream-src/workbuddy2api-src.tar.gz)
-  下载源码，再用 Go 编译 `./cmd/server` 生成 `wb2api.exe`；不是下载上游预编译二进制。
-  上游源码中的 `upstream\LICENSE` 也会随包分发。
-- **无代码签名**：当前安装器没有 Authenticode 签名，Windows SmartScreen 可能显示
-  “Windows 已保护你的电脑”等警告。这不代表安装器必然恶意；请只从可信的项目 Release
-  或自行构建来源取得文件，确认来源后再按 Windows 提示继续运行。
+- **Python**: the CPython 3.11 Windows x64 MSVC `install_only_stripped` runtime from
+  [Astral python-build-standalone](https://github.com/astral-sh/python-build-standalone). The
+  script resolves the newest matching 3.11 package first and falls back to `3.11.17+20261009`
+  when that fails; the build log prints the actual download URL. Python's `LICENSE.txt` is
+  packaged together with `.runtime\python\`, and the build script refuses to reuse or package
+  a bundled runtime that lacks that file.
+- **Upstream gateway**: the source is downloaded from the fixed
+  [upstream source asset](https://github.com/mahyartdb/qbuddy/releases/download/upstream-src/workbuddy2api-src.tar.gz)
+  and compiled with Go from `./cmd/server` into `wb2api.exe`; no prebuilt upstream binary is
+  downloaded. `upstream\LICENSE` from the upstream source is distributed with the package.
+- **No code signature**: the installer currently has no Authenticode signature, so Windows
+  SmartScreen may show a warning such as "Windows protected your PC". This does not mean the
+  installer is necessarily malicious; obtain the file only from the project's trusted Releases
+  or from a build you made yourself, confirm the source, and then continue past the Windows
+  prompt.
 
-使用 `-SkipRuntime`，或默认构建时 Python 预置失败而退回 uv 时，安装包只内置 `uv.exe`，
-首次启动需要联网准备 Python 环境；构建结束日志会明确显示当前属于哪种模式。
+With `-SkipRuntime`, or when a default build fails to bundle Python and falls back to uv, the
+installer contains only `uv.exe`, and the first start needs network access to prepare the
+Python environment; the log at the end of the build states which mode applies.
 
-### 安装器自身升级
+### Upgrading the installer itself
 
-应用内的 `update.ps1` 只更新项目代码、前端和依赖，并保护本机 Windows 脚本；它**不会
-自更新 `WorkBuddyManager.exe` / `Uninstall.exe`**。升级安装器本身的步骤是：
+`update.ps1` inside the app updates only the project code, the frontend and the
+dependencies, and protects the local Windows scripts; it **does not update
+`WorkBuddyManager.exe` / `Uninstall.exe` themselves**. To upgrade the installer itself:
 
-1. 停止正在运行的 WorkBuddy Manager。
-2. 从新版本 Release 下载新的 `WorkBuddyManagerSetup.exe`，或在源码分支重新构建。
-3. 运行新的安装器并选择原安装目录，确认覆盖安装。
-4. 覆盖安装会保留 `.env`、`data`、`upstream\auths` 和 `upstream\config.json`；
-   新的启动器与卸载程序会覆盖旧版本。
+1. Stop the running WorkBuddy Manager.
+2. Download the new `WorkBuddyManagerSetup.exe` from the new version's Release, or rebuild it
+   from the source branch.
+3. Run the new installer, select the original install folder and confirm the overwrite.
+4. An overwrite install keeps `.env`, `data`, `upstream\auths` and `upstream\config.json`;
+   the new launcher and uninstaller replace the old versions.
 
-因此，安装器不是“自己去取新版”的自更新程序；发布包没有 exe 资产时，只能先自行构建
-或等待维护者上传 Windows 安装器。
-
+So the installer is not a self-updating program that "fetches the new version by itself"; when
+a release has no exe asset, you can only build it yourself first or wait for the maintainers
+to upload the Windows installer.

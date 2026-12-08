@@ -63,7 +63,7 @@ $proc = Start-Process $setupExe -PassThru
 # 按进程 ID 精确定位主窗口（同名窗口可能来自其他残留实例）
 $nameWinCond = New-Object System.Windows.Automation.AndCondition(
     (New-Object System.Windows.Automation.PropertyCondition(
-        [System.Windows.Automation.AutomationElement]::NameProperty, '安装 WorkBuddy Manager')),
+        [System.Windows.Automation.AutomationElement]::NameProperty, 'Install WorkBuddy Manager')),
     (New-Object System.Windows.Automation.PropertyCondition(
         [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
         [System.Windows.Automation.ControlType]::Window)))
@@ -110,7 +110,7 @@ function Test-PageMarker($window, $marker) {
 # 点击「下一步」并确认页面已切换（窗口刚出现时首次点击可能被吞，需重试）
 function Invoke-NextUntilPage($window, $pageMarker) {
     for ($attempt = 1; $attempt -le 6; $attempt++) {
-        $btn = Find-ChildByName $window '*下一步*' '*BUTTON*'
+        $btn = Find-ChildByName $window '*Next*' '*BUTTON*'
         if ($btn) {
             [Win32Msg]::Click($btn.Current.NativeWindowHandle)
         }
@@ -125,8 +125,8 @@ if (-not $win) { Write-Host 'FAIL: 安装窗口未出现'; if (-not $proc.HasExi
 Write-Host ('OK: 安装窗口出现（' + $win.Current.Name + '）')
 
 # 欢迎页 → 位置页
-if (-not (Invoke-NextUntilPage $win '选择安装位置')) {
-    Write-Host 'FAIL: 未能进入「选择安装位置」页'
+if (-not (Invoke-NextUntilPage $win 'Choose Install Location')) {
+    Write-Host 'FAIL: could not reach the Choose Install Location page'
     $proc.Kill(); exit 1
 }
 Write-Host 'OK: 已进入位置页'
@@ -168,11 +168,11 @@ while ((Get-Date) -lt $clickDeadline) {
     if ($SkipCleanup) {
         $mb = $root.FindFirst([System.Windows.Automation.TreeScope]::Children,
             (New-Object System.Windows.Automation.PropertyCondition(
-                [System.Windows.Automation.AutomationElement]::NameProperty, '覆盖安装')))
+                [System.Windows.Automation.AutomationElement]::NameProperty, 'Overwrite Install')))
         if ($mb -ne [IntPtr]::Zero) {
             if ($pendingDialog -ne $mb) {
                 # 新弹出的确认框：只点一次「是」，然后等它消失
-                $yes = Find-ChildByName $mb '*是*' '*BUTTON*'
+                $yes = Find-ChildByName $mb '*Yes*' '*BUTTON*'
                 if ($yes) { [Win32Msg]::Click($yes.Current.NativeWindowHandle) }
                 $pendingDialog = $mb
                 Write-Host 'OK: 覆盖安装确认框已确认'
@@ -183,7 +183,7 @@ while ((Get-Date) -lt $clickDeadline) {
         $pendingDialog = [IntPtr]::Zero
     }
     $diag = Get-Content $diagLog -Encoding UTF8 -ErrorAction SilentlyContinue
-    if (($diag | Select-Object -Last 5) -match '开始安装') { $installed = $true; break }
+    if (($diag | Select-Object -Last 5) -match 'install start target=') { $installed = $true; break }
     if (((Get-Date) - $lastSend).TotalMilliseconds -gt 2000) {
         [Win32Msg]::ForceForeground($proc.MainWindowHandle)
         Start-Sleep -Milliseconds 250
@@ -202,7 +202,7 @@ $doneShown = $false
 while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 1
     $diag = Get-Content $diagLog -Encoding UTF8 -ErrorAction SilentlyContinue
-    if (($diag | Select-Object -Last 1) -match '注册表写入完成') { $doneShown = $true; break }
+    if (($diag | Select-Object -Last 1) -match 'registry written') { $doneShown = $true; break }
 }
 if (-not $doneShown) { Write-Host 'FAIL: 等待安装完成页超时'; if (-not $proc.HasExited) { $proc.Kill() }; exit 1 }
 Write-Host 'OK: 安装完成页已出现'
@@ -221,7 +221,7 @@ Check (Test-Path (Join-Path $targetDir 'Uninstall.exe')) '卸载程序已复制'
 Check (Test-Path (Join-Path $targetDir '.version')) '版本标记存在'
 Check (Test-Path 'C:\Users\Lenovo\Desktop\WorkBuddy Manager.lnk') '桌面快捷方式已创建'
 Check (Test-Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\WorkBuddy Manager\WorkBuddy Manager.lnk')) '开始菜单快捷方式已创建'
-Check (Test-Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\WorkBuddy Manager\卸载 WorkBuddy Manager.lnk')) '开始菜单卸载入口已创建'
+Check (Test-Path (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\WorkBuddy Manager\Uninstall WorkBuddy Manager.lnk')) '开始菜单卸载入口已创建'
 Check (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\WorkBuddyManager') '注册表卸载项已注册'
 if ($SkipCleanup) {
     # 覆盖安装：个人数据必须保留

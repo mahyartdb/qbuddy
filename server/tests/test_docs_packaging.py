@@ -51,7 +51,7 @@ def _linked_docs(text: str) -> set[str]:
 
 def _closure() -> set[str]:
     """从 README 出发的引用闭包：用户顺着文档能摸到的 docs/*.md。"""
-    roots = ['README.md', 'README.en.md']
+    roots = ['README.md', 'README.zh.md']
     seen: set[str] = set()
     frontier = set()
     for name in roots:

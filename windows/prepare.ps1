@@ -1,16 +1,15 @@
-﻿# WorkBuddy Manager —— 启动前环境准备（Windows / PowerShell）
-# 幂等：已就绪的步骤直接跳过。start.ps1 与桌面启动器在启动前都会调用本脚本。
+﻿# WorkBuddy Manager - pre-start environment setup (Windows / PowerShell)
+# Idempotent: ready steps are skipped. Called before start by start.ps1 and the desktop launcher.
 $ErrorActionPreference = 'Stop'
-# 脚本住在 windows\ 子目录里：项目根（server/、web/out、.env、upstream/ 所在处）
-# 是它的上一级。拼项目内的路径一律用 $root；只有找**同一目录里的兄弟脚本**才用 $scriptDir。
+# Project root (server/, web/out, .env, upstream/) is the parent of windows\. Use $root for in-project
+# paths; $scriptDir only for sibling scripts in this folder.
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $scriptDir
 Set-Location $root
 
-# 启用现代 TLS 协议支持
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12 -bor [System.Net.SecurityProtocolType]::Tls13
 
-# 1. 自动初始化并迁移 .env
+# 1. Create .env from the template, or migrate an existing one
 $envPath = Join-Path $root '.env'
 
 function Normalize-EnvPathValue([string]$value) {
@@ -21,11 +20,12 @@ function Convert-WindowsEnvContent([string]$content) {
     $rootSlash = ($root -replace '\\', '/')
     $lines = @($content -split "`r?`n")
 
-    # 只把仓库模板里的 Linux 默认值迁成当前安装目录路径；用户自定义值不改。
-    # WB_MANAGER_HOST 也属于用户设置：模板默认已是 127.0.0.1，启动器里改成
-    # 0.0.0.0（局域网访问）是明确意图，**不能**在每次启动时被重置回环（issue #368：
-    # 保存后偶尔生效、重启/开机自启后又变回 127.0.0.1，就是这里无条件改写造成的）。
-    # 兼容 /opt/...、opt/...、\\opt\\... 等旧文件实际可能出现的写法。
+    # Only migrate the repo template's Linux defaults to this install dir; user-set values stay.
+    # WB_MANAGER_HOST is a user setting too: the template already defaults to 127.0.0.1, and a
+    # 0.0.0.0 set in the launcher (LAN access) is deliberate, so never reset it to loopback on start
+    # (issue #368: an unconditional rewrite here reverted a saved 0.0.0.0 to loopback after a
+    # restart or autostart).
+    # Tolerates the spellings old files actually use: /opt/..., opt/..., \\opt\\...
     $pathDefaults = @{
         'WB_AUTH_DIR' = @('/opt/workbuddy2api/auths', "$rootSlash/upstream/auths")
         'WB_UPSTREAM_CONFIG' = @('/opt/workbuddy2api/config.json', "$rootSlash/upstream/config.json")
@@ -74,8 +74,8 @@ function Convert-WindowsEnvContent([string]$content) {
         }
     }
 
-    # 打包版应自带原生上游；旧 .env 若缺少关键变量，补齐当前安装目录的安全默认值。
-    # 已存在的自定义值不覆盖，避免把用户的外部上游改掉。
+    # Packaged builds ship the native upstream: fill in missing keys with safe defaults for this
+    # install dir. Existing values are left alone so an external upstream is not overridden.
     $nativeBundleReady = (Test-Path (Join-Path $root 'upstream\wb2api.exe')) -and
         (Test-Path (Join-Path $root 'upstream\start-workbuddy2api.cmd'))
     if ($nativeBundleReady) {
@@ -101,7 +101,7 @@ function Convert-WindowsEnvContent([string]$content) {
     }
 
     if ($changed) {
-        Write-Host '[MIGRATE] 检测到旧版 Linux/Docker 模板默认配置，已迁移为当前 Windows 原生路径；自定义配置保持不变。' -ForegroundColor Yellow
+        Write-Host '[MIGRATE] Legacy Linux/Docker template defaults migrated to Windows native paths; custom settings left unchanged.' -ForegroundColor Yellow
     }
     return ($lines -join [Environment]::NewLine)
 }
@@ -109,13 +109,13 @@ function Convert-WindowsEnvContent([string]$content) {
 if (-not (Test-Path $envPath)) {
     $envExample = Join-Path $root '.env.example'
     if (Test-Path $envExample) {
-        Write-Host "[INIT] 首次运行，正在根据模板生成 Windows 配置文件..." -ForegroundColor Cyan
+        Write-Host "[INIT] First run: generating the Windows config file from the template..." -ForegroundColor Cyan
         $envContent = Get-Content $envExample -Raw -Encoding UTF8
         $envContent = Convert-WindowsEnvContent $envContent
         [System.IO.File]::WriteAllText($envPath, $envContent, (New-Object System.Text.UTF8Encoding($false)))
     }
 } else {
-    # 覆盖安装会保留 .env：只迁移仍等于模板默认值的 Linux 路径/模式，不覆盖自定义值。
+    # An overwrite install keeps .env: migrate only Linux paths and modes still at template defaults.
     $existingEnv = Get-Content $envPath -Raw -Encoding UTF8
     $migratedEnv = Convert-WindowsEnvContent $existingEnv
     if ($migratedEnv -cne $existingEnv) {
@@ -123,12 +123,12 @@ if (-not (Test-Path $envPath)) {
     }
 }
 
-# 2. 自动初始化上游 config.json（若缺少）
+# 2. Create the upstream config.json when missing
 $upstreamCfg = Join-Path $root 'upstream\config.json'
 if (-not (Test-Path $upstreamCfg)) {
     $exampleCfg = Join-Path $root 'upstream\config.example.json'
     if (Test-Path $exampleCfg) {
-        Write-Host "[INIT] 首次运行，正在初始化上游网关 config.json 与随机 API Key..." -ForegroundColor Cyan
+        Write-Host "[INIT] First run: initializing the upstream gateway config.json with a random API key..." -ForegroundColor Cyan
         $cfgJson = Get-Content $exampleCfg -Raw | ConvertFrom-Json
         $cfgJson.api_key = 'wbk_' + [System.Guid]::NewGuid().ToString('N')
         $cfgText = $cfgJson | ConvertTo-Json -Depth 10
@@ -136,36 +136,36 @@ if (-not (Test-Path $upstreamCfg)) {
     }
 }
 
-# 3. 确保必要目录存在
+# 3. Ensure the required folders exist
 $needDirs = @('data', 'upstream\auths', 'upstream\data')
 foreach ($nd in $needDirs) {
     $fullNd = Join-Path $root $nd
     if (-not (Test-Path $fullNd)) { New-Item -ItemType Directory -Path $fullNd -Force | Out-Null }
 }
 
-# 4. 准备 Python 环境：预置运行时优先；其次 uv 建独立虚拟环境；最后回退自动更新流程
+# 4. Prepare the Python env: bundled runtime, then a uv venv, then the updater as a fallback
 . (Join-Path $scriptDir 'python-env.ps1')
 $python = Get-WbPython -Root $root
 if (-not $python) {
     $uvExe = Join-Path $root '.tools\uv\uv.exe'
     if (Test-Path $uvExe) {
-        Write-Host "[INIT] 首次运行，正在自动构建独立的 Python 3.11 运行环境..." -ForegroundColor Cyan
+        Write-Host "[INIT] First run: building an isolated Python 3.11 environment..." -ForegroundColor Cyan
         & $uvExe venv .venv --python 3.11
         $python = Join-Path $root '.venv\Scripts\python.exe'
-        if (-not (Test-Path $python)) { throw "[ERROR] 虚拟环境创建失败，请检查网络后重试（windows\prepare.ps1）" }
+        if (-not (Test-Path $python)) { throw "[ERROR] Virtual environment creation failed; check the network and retry (windows\prepare.ps1)" }
         & $uvExe pip install -r (Join-Path $root 'server\requirements.txt') --python $python
     } else {
-        Write-Host "[INIT] 正在调用自动更新程序同步依赖与前端产物..." -ForegroundColor Yellow
+        Write-Host "[INIT] Running the updater to sync dependencies and frontend assets..." -ForegroundColor Yellow
         & (Join-Path $scriptDir 'update.ps1')
         $python = Get-WbPython -Root $root
     }
 }
 
-# 5. 依赖健全性检查：关键包缺了就补装（预置运行时被破坏、依赖未装全等）
+# 5. Dependency sanity check: reinstall when key packages fail to import (broken or partial install)
 if ($python) {
     & $python -c "import fastapi, uvicorn" 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
-        Write-Host "[INIT] 检测到 Python 依赖不完整，正在安装 requirements.txt ..." -ForegroundColor Yellow
+        Write-Host "[INIT] Python dependencies are incomplete; installing requirements.txt ..." -ForegroundColor Yellow
         $reqFile = Join-Path $root 'server\requirements.txt'
         $uvExe = Join-Path $root '.tools\uv\uv.exe'
         if (Test-Path $uvExe) { & $uvExe pip install -r $reqFile --python $python }
@@ -173,11 +173,11 @@ if ($python) {
     }
 }
 
-# 6. 检查前端静态产物，若缺失自动触发同步
+# 6. Fetch the frontend build when web\out\index.html is missing
 $webIndex = Join-Path $root 'web\out\index.html'
 if (-not (Test-Path $webIndex)) {
-    Write-Host "[WARN] 检测到尚未下载前端页面包，正在调用更新程序自动拉取..." -ForegroundColor Yellow
+    Write-Host "[WARN] Frontend page bundle not downloaded yet; running the updater to fetch it..." -ForegroundColor Yellow
     & (Join-Path $scriptDir 'update.ps1')
 }
 
-Write-Host "[PREP] 环境准备完成。" -ForegroundColor Green
+Write-Host "[PREP] Environment ready." -ForegroundColor Green

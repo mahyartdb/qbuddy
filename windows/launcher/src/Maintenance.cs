@@ -9,14 +9,14 @@ using Microsoft.Win32;
 
 namespace WorkBuddyLauncher
 {
-    /// 安装/卸载共用的清理与登记逻辑：
-    /// 覆盖安装前的旧程序清理、卸载时的服务停止与残留清除都走这里，保证两处行为一致。
+    /// Cleanup and registration shared by install and uninstall: the old-program cleanup before an overwrite
+    /// install and the service stop and leftover removal at uninstall both go through here, so the two stay consistent.
     internal static class Maintenance
     {
-        /// 保留数据白名单（相对安装根；覆盖安装与卸载的「保留数据」都按它跳过）。
+        /// Keep-data allow list (relative to the install root; both overwrite install and "keep data" uninstall skip these).
         public static readonly string[] KeepPaths = { ".env", "data", "upstream\\auths", "upstream\\config.json" };
 
-        /// 结束正在运行的控制窗口（WorkBuddyManager.exe）。
+        /// Closes the running control window (WorkBuddyManager.exe).
         public static void CloseRunningLauncher()
         {
             foreach (Process process in Process.GetProcessesByName("WorkBuddyManager"))
@@ -31,7 +31,7 @@ namespace WorkBuddyLauncher
             }
         }
 
-        /// 停止安装目录里配置的后台服务（service-tools stop，幂等）。
+        /// Stops the background service configured in the install directory (service-tools stop, idempotent).
         public static void StopServices(string installDir)
         {
             string serviceTools = Path.Combine(Path.Combine(installDir, "windows"), "service-tools.ps1");
@@ -41,25 +41,25 @@ namespace WorkBuddyLauncher
             }
         }
 
-        /// 删除桌面 / 开始菜单快捷方式与注册表卸载项（**卸载**用）。
+        /// Removes the desktop / Start Menu shortcuts and the registry uninstall entry (**uninstall**).
         public static void RemoveShortcutsAndRegistry()
         {
             RemoveShortcuts();
             RemoveRegistryEntry();
         }
 
-        /// 只删注册表卸载项。
+        /// Removes only the registry uninstall entry.
         ///
-        /// **覆盖安装用**：快捷方式文件必须留着 —— 重写同名 .lnk 会让 Windows
-        /// 丢掉用户摆好的桌面图标位置，表现为「每装一次图标就跳一次」。
-        /// 指向的修正交给 PayloadInstaller.EnsureShortcut（目标变了才重建）。
+        /// **Used by overwrite install**: the shortcut files must stay, because rewriting a same-name .lnk makes Windows
+        /// forget the desktop icon positions the user arranged (icons jump after every install).
+        /// Repointing is left to PayloadInstaller.EnsureShortcut (rebuilds only when the target changed).
         public static void RemoveRegistryEntry()
         {
             try { Registry.CurrentUser.DeleteSubKeyTree(LauncherPaths.UninstallRegKey, false); }
             catch { }
         }
 
-        /// 删除桌面 / 开始菜单快捷方式（卸载用）。
+        /// Removes the desktop / Start Menu shortcuts (uninstall).
         public static void RemoveShortcuts()
         {
             TryDeleteFile(Path.Combine(
@@ -67,12 +67,12 @@ namespace WorkBuddyLauncher
                 LauncherPaths.AppName + ".lnk"));
             string menuDir = LauncherPaths.StartMenuFolder;
             TryDeleteFile(Path.Combine(menuDir, LauncherPaths.AppName + ".lnk"));
-            TryDeleteFile(Path.Combine(menuDir, "卸载 " + LauncherPaths.AppName + ".lnk"));
+            TryDeleteFile(Path.Combine(menuDir, "Uninstall " + LauncherPaths.AppName + ".lnk"));
             try { Directory.Delete(menuDir, false); }
             catch { }
         }
 
-        /// 删除结果：删了几个、失败几个、**保留**了几个（不属于本程序的文件）。
+        /// Deletion result: how many were deleted, how many failed and how many were **kept** (not this program\'s files).
         public sealed class DeletionReport
         {
             public int Deleted;
@@ -82,23 +82,23 @@ namespace WorkBuddyLauncher
             public string Refused;
         }
 
-        /// 删除安装目录里的**程序文件**；keepData 时跳过白名单数据，selfExclude 为运行中的自身 exe。
+        /// Deletes the **program files** in the install directory; keepData skips the allow-listed data, selfExclude is the running exe.
         ///
-        /// 只删「本程序的东西」：安装清单里登记的（`InstallManifest`）、外加程序自己会创建
-        /// 的顶层目录/文件。**别的文件一律不动**，并在报告里如实列出 —— 这条规则来自
-        /// issue #178：早先递归删光整个安装目录，用户把程序装在自己的 `D:\workspace`
-        /// 里，卸载把那个目录连同他的资料一起删了。
+        /// Deletes only what belongs to this program: entries listed in the `InstallManifest` plus the top-level
+        /// directories and files the program creates itself. **Everything else is left alone** and reported as such.
+        /// This rule comes from issue #178: uninstall used to wipe the whole install directory, and a user who had
+        /// installed into their own `D:\workspace` lost that directory and everything in it.
         ///
-        /// 另外：本目录必须先被认成**本程序的安装根**（server\main.py 或清单存在），
-        /// 否则直接拒绝（`Refused` 带原因）——在别处误点卸载不会伤到任何文件。
+        /// Also: the directory must first be recognized as **this program\'s install root** (server\main.py or the manifest
+        /// exists), otherwise refuse outright (`Refused` carries the reason), so a stray uninstall elsewhere touches nothing.
         public static DeletionReport DeleteProgramFiles(string installDir, bool keepData, string selfExclude,
             Action<int, int, string> progress)
         {
             var report = new DeletionReport();
             if (!InstallManifest.LooksLikeInstallRoot(installDir))
             {
-                report.Refused = "这个目录看起来不是 " + LauncherPaths.AppName +
-                    " 的安装目录（没找到 server\\main.py，也没有安装清单），已中止删除。";
+                report.Refused = "This folder does not look like a " + LauncherPaths.AppName +
+                    " install directory (server\\main.py and the install manifest are both missing); nothing was deleted.";
                 return report;
             }
             deleted = 0;
@@ -132,7 +132,7 @@ namespace WorkBuddyLauncher
                 if (ShouldKeep(rel, keepData)) { continue; }
                 if (!InstallManifest.IsOwned(rel, manifest))
                 {
-                    // 不是本程序的文件：留着，记一笔（用户能在卸载完成页里看到）
+                    // Not this program\'s file: keep it and count it (shown on the uninstall summary page)
                     report.KeptFiles++;
                     if (report.KeptSamples.Count < 5) { report.KeptSamples.Add(rel); }
                     continue;
@@ -152,7 +152,7 @@ namespace WorkBuddyLauncher
                 string rel = relative.Length == 0 ? Path.GetFileName(dir) : relative + "\\" + Path.GetFileName(dir);
                 if (ShouldKeep(rel, keepData)) { continue; }
                 failures += DeleteTree(root, rel, keepData, selfExclude, manifest, report, onProgress);
-                // 只在真的空了才删目录：里面有别人的文件时留着它
+                // Delete a directory only when it is really empty; keep it if it holds someone else\'s files
                 try
                 {
                     if (Directory.GetFileSystemEntries(dir).Length == 0) { Directory.Delete(dir, false); }
@@ -209,7 +209,7 @@ namespace WorkBuddyLauncher
             return string.Empty;
         }
 
-        /// 注册「设置 → 应用」的卸载入口。
+        /// Registers the uninstall entry shown under Settings -> Apps.
         public static void RegisterUninstallEntry(string target)
         {
             using (RegistryKey key = Registry.CurrentUser.CreateSubKey(LauncherPaths.UninstallRegKey))

@@ -4,7 +4,7 @@ using System.Windows.Forms;
 
 namespace WorkBuddyLauncher
 {
-    /// 窗口与托盘图标：直接从 exe 自身提取（构建时已嵌入网页图标）。
+    /// Window and tray icon, extracted from the exe itself (web icon embedded at build time).
     internal static class AppIcon
     {
         private static Icon _icon;

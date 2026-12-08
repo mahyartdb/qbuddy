@@ -57,17 +57,17 @@ if ($win -eq [IntPtr]::Zero) { Write-Host 'FAIL: 卸载窗口未出现'; $proc.K
 Write-Host 'OK: 卸载窗口出现'
 
 # 勾选/不勾选「保留数据」
-$keepBox = [WbWin]::FindChildByPrefix($win, 'BUTTON', '保留数据')
+$keepBox = [WbWin]::FindChildByPrefix($win, 'BUTTON', 'Keep data')
 if ($keepBox -ne [IntPtr]::Zero -and $KeepData) {
-    [WbWin]::Click($keepBox)  # 勾选
-    Write-Host 'OK: 已勾选「保留数据」'
+    [WbWin]::Click($keepBox)  # check it
+    Write-Host 'OK: checked Keep data'
 }
 
-# 点「卸载(U)」（按钮文本带加速键尾巴，用前缀匹配）
-$uninstallBtn = [WbWin]::FindChildByPrefix($win, 'BUTTON', '卸载')
-if ($uninstallBtn -eq [IntPtr]::Zero) { Write-Host 'FAIL: 未找到「卸载」按钮'; $proc.Kill(); exit 1 }
+# Click "Uninstall(U)" (button text carries an access-key suffix, so match by prefix)
+$uninstallBtn = [WbWin]::FindChildByPrefix($win, 'BUTTON', 'Uninstall')
+if ($uninstallBtn -eq [IntPtr]::Zero) { Write-Host 'FAIL: Uninstall button not found'; $proc.Kill(); exit 1 }
 [WbWin]::Click($uninstallBtn)
-Write-Host 'OK: 已点击「卸载」，等待确认框…'
+Write-Host 'OK: clicked Uninstall, waiting for the confirmation box…'
 
 # 确认 MessageBox → 点「是」
 $mb = [IntPtr]::Zero
@@ -78,9 +78,9 @@ while ((Get-Date) -lt $deadline) {
     if ($mb -ne [IntPtr]::Zero) { break }
 }
 if ($mb -eq [IntPtr]::Zero) { Write-Host 'FAIL: 未出现确认框'; $proc.Kill(); exit 1 }
-$yesBtn = [WbWin]::FindChildByPrefix($mb, 'BUTTON', '是')
+$yesBtn = [WbWin]::FindChildByPrefix($mb, 'BUTTON', 'Yes')
 [WbWin]::Click($yesBtn)
-Write-Host 'OK: 已确认卸载，等待清理完成…'
+Write-Host 'OK: uninstall confirmed, waiting for cleanup…'
 
 # 等完成页（标题含「卸载完成」，清理 5000+ 文件需要时间）
 $doneShown = $false
@@ -89,13 +89,13 @@ while ((Get-Date) -lt $deadline) {
     Start-Sleep -Seconds 2
     $proc.Refresh()
     if ($proc.HasExited) { break }
-    if ([WbWin]::FindChildByPrefix($win, 'STATIC', '卸载完成') -ne [IntPtr]::Zero) { $doneShown = $true; break }
+    if ([WbWin]::FindChildByPrefix($win, 'STATIC', 'Uninstall Complete') -ne [IntPtr]::Zero) { $doneShown = $true; break }
 }
 if (-not $doneShown) { Write-Host 'FAIL: 等待卸载完成页超时'; if (-not $proc.HasExited) { $proc.Kill() }; exit 1 }
 Write-Host 'OK: 卸载完成页已出现'
 
-# 点「完成(F)」→ 自删除
-$finishBtn = [WbWin]::FindChildByPrefix($win, 'BUTTON', '完成')
+# Click "Finish(F)" → self-delete
+$finishBtn = [WbWin]::FindChildByPrefix($win, 'BUTTON', 'Finish')
 [WbWin]::Click($finishBtn)
 Start-Sleep -Seconds 4
 $proc.Refresh()

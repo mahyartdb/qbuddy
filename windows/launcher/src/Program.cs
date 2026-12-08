@@ -5,9 +5,9 @@ using System.Windows.Forms;
 
 namespace WorkBuddyLauncher
 {
-    /// 安装器 / 启动器 / 卸载器的统一入口。
-    /// 同一个 exe 复制成不同名字后承担不同角色：安装包（任意位置）→ 安装模式；
-    /// 安装目录里的 WorkBuddyManager.exe → 控制模式；Uninstall.exe → 卸载模式。
+    /// Shared entry point for installer, launcher and uninstaller.
+    /// One exe fills each role by file name: a copy anywhere else runs as the installer,
+    /// WorkBuddyManager.exe in the install directory runs as the control window, Uninstall.exe as the uninstaller.
     internal static class Program
     {
         [STAThread]
@@ -16,9 +16,9 @@ namespace WorkBuddyLauncher
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            // 开机自启带 --tray：只驻留托盘，不显示主窗口（issue #269）。
-            // 必须在构造 MainForm 之前解析：是否显示窗口由构造参数决定，而不是
-            // 「先 Show 再 Hide」——那样开机瞬间会闪一下窗口。
+            // Autostart passes --tray: stay in the tray without showing the main window (issue #269).
+            // Must be parsed before MainForm is constructed: visibility is a constructor argument. Showing and
+            // then hiding would flash the window at logon.
             bool silent = false;
             foreach (string arg in args)
             {
@@ -29,7 +29,7 @@ namespace WorkBuddyLauncher
                 }
             }
 
-            // 卸载模式：安装目录里的 Uninstall.exe（按文件名判定）
+            // Uninstall mode: Uninstall.exe in the install directory (matched by file name)
             string exeName = Path.GetFileName(Application.ExecutablePath);
             if (exeName.StartsWith("Uninstall", StringComparison.OrdinalIgnoreCase))
             {
@@ -39,13 +39,13 @@ namespace WorkBuddyLauncher
 
             string exeDir = Path.GetDirectoryName(Application.ExecutablePath);
 
-            // 控制模式：exe 所在目录就是一个安装好的项目（单实例）
+            // Control mode: the exe sits in an installed project (single instance)
             if (LauncherPaths.LooksInstalled(exeDir))
             {
                 bool createdNew = false;
-                // 第二个实例不再弹「已经在运行」的对话框：
-                //   · 手动再点一次快捷方式 → 唤出已在运行的窗口；
-                //   · 开机静默启动时已有实例 → 直接退出（用户已经在托盘里了）。
+                // A second instance no longer shows an "already running" dialog:
+                //   · //   · launched again by hand, it brings the existing window to the front;
+                //   · //   · launched silently at logon while an instance exists, it just exits.
                 using (var wake = new EventWaitHandle(false, EventResetMode.AutoReset,
                            @"Local\WorkBuddyManagerLauncherWake"))
                 using (new Mutex(true, @"Local\WorkBuddyManagerLauncher", out createdNew))
@@ -60,7 +60,7 @@ namespace WorkBuddyLauncher
                 return;
             }
 
-            // 安装模式：从任意位置双击的安装包
+            // Install mode: the setup package double-clicked from anywhere
             Application.Run(new InstallerForm());
         }
     }

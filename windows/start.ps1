@@ -1,23 +1,24 @@
-﻿# WorkBuddy Manager —— 本机启动脚本（Windows / PowerShell）
+﻿# WorkBuddy Manager - local start script (Windows / PowerShell)
 $ErrorActionPreference = 'Stop'
-# 脚本住在 windows\ 子目录里：项目根（server/、web/out、.env、upstream/ 所在处）
-# 是它的上一级。拼项目内的路径一律用 $root；只有找**同一目录里的兄弟脚本**才用 $scriptDir。
+# Project root (server/, web/out, .env, upstream/) is the parent of windows\. Use $root for in-project
+# paths; $scriptDir only for sibling scripts in this folder.
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $scriptDir
 Set-Location $root
 
-# 1. 环境准备（.env、上游配置、目录、Python 环境、前端产物；幂等，与桌面启动器共用）
+# 1. Prepare the environment (.env, upstream config, folders, Python env, frontend build).
+#    Idempotent; shared with the desktop launcher.
 & (Join-Path $scriptDir 'prepare.ps1')
 
-# 2. 解析 Python 解释器（预置运行时优先，uv 虚拟环境兜底）
+# 2. Resolve the Python interpreter (bundled runtime first, uv venv as fallback)
 . (Join-Path $scriptDir 'python-env.ps1')
 $python = Get-WbPython -Root $root
 if (-not $python) {
-    Write-Error "未找到可用的 Python 环境（.runtime\python 或 .venv）。请先运行 windows\prepare.ps1 完成准备。"
+    Write-Error "No usable Python environment found (.runtime\python or .venv). Run windows\prepare.ps1 first."
     exit 1
 }
 
-# 3. 编码设置与参数解析
+# 3. Encoding settings and argument parsing
 $env:PYTHONUTF8 = '1'
 $env:PYTHONIOENCODING = 'utf-8'
 
@@ -31,9 +32,9 @@ if (Test-Path $envPath) {
     }
 }
 
-# 监听地址 → 可连接地址：通配地址（0.0.0.0 / ::）与 localhost 都换成 127.0.0.1，
-# 裸 IPv6 加方括号。`::` 也归到 127.0.0.1 —— server/serve.py 会把它绑成双栈，
-# IPv4 回环必然可连。脚本之间不 dot-source，与 C# 侧 EnvConfig.ToConnectHost 各留一份。
+# Bind address -> connectable address: wildcards (0.0.0.0 / ::) and localhost become 127.0.0.1,
+# bare IPv6 gets brackets. :: maps to 127.0.0.1 too -- server/serve.py binds it dual-stack, so
+# IPv4 loopback always works. Scripts do not dot-source each other, so this duplicates EnvConfig.ToConnectHost (C#).
 function Get-WbConnectHost($addr) {
     $h = "$addr".Trim()
     if (-not $h) { return '127.0.0.1' }
@@ -44,24 +45,24 @@ function Get-WbConnectHost($addr) {
     return $h
 }
 
-# 4. 联动启动上游服务
+# 4. Start the upstream service alongside
 $upstreamScript = Join-Path $root 'upstream\start-workbuddy2api.cmd'
 $upstreamStopScript = Join-Path $root 'upstream\stop-workbuddy2api.cmd'
 if (Test-Path $upstreamScript) {
-    Write-Host "[INFO] 正在启动上游 workbuddy2api 网关服务..." -ForegroundColor Cyan
+    Write-Host "[INFO] Starting the upstream workbuddy2api gateway service..." -ForegroundColor Cyan
     & cmd.exe /c $upstreamScript
 }
 
-# 5. 启动主控面板并唤起浏览器
-# 显示与浏览器必须用**可连接**地址：监听地址是通配时（0.0.0.0 / ::）拿它拼 URL
-# 会得到 http://:::7864 这种非法地址，浏览器打不开还会让人以为服务没起来。
+# 5. Start the console and open the browser
+# Display and browser need the connectable address: a wildcard bind (0.0.0.0 / ::) would build
+# an invalid URL like http://:::7864 that no browser opens, which looks like the service is down.
 $connectHost = Get-WbConnectHost $bindHost
-Write-Host "[INFO] WorkBuddy Manager 已就绪: http://${connectHost}:${bindPort}（按 Ctrl+C 退出）" -ForegroundColor Green
+Write-Host "[INFO] WorkBuddy Manager is ready: http://${connectHost}:${bindPort} (press Ctrl+C to exit)" -ForegroundColor Green
 Start-Process "http://${connectHost}:${bindPort}"
 
 try {
-    # 走 server/serve.py 而不是 `-m uvicorn`：只有前者能在绑 :: 时关掉 v6only，
-    # 让 IPv4（本机虚拟网卡 / 127.0.0.1）也能访问；uvicorn --host 做不到。
+    # Use server/serve.py, not -m uvicorn: only it clears v6only when binding ::, so IPv4
+    # (local virtual NICs / 127.0.0.1) can connect; uvicorn --host cannot.
     & $python -m server.serve --host $bindHost --port $bindPort --env-file .env
 } finally {
     if (Test-Path $upstreamStopScript) {

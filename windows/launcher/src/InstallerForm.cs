@@ -8,7 +8,7 @@ using Microsoft.Win32;
 
 namespace WorkBuddyLauncher
 {
-    /// 安装向导：欢迎 → 选择位置 → 安装进度 → 完成。
+    /// Setup wizard: welcome, choose location, install progress, done.
     internal sealed class InstallerForm : WizardForm
     {
         private readonly Panel _pageWelcome;
@@ -32,7 +32,7 @@ namespace WorkBuddyLauncher
         private string _installTarget;
 
         public InstallerForm()
-            : base("安装 " + LauncherPaths.AppName, "WorkBuddy Manager 安装向导 · 内置全部运行环境")
+            : base("Install " + LauncherPaths.AppName, "WorkBuddy Manager Setup Wizard · all runtimes built in")
         {
             _pageWelcome = MakePage();
             _pageLocation = MakePage();
@@ -50,26 +50,26 @@ namespace WorkBuddyLauncher
 
         private void BuildWelcomePage()
         {
-            MakePageTitle(_pageWelcome, "欢迎使用 " + LauncherPaths.AppName + " 安装向导", 32);
+            MakePageTitle(_pageWelcome, "Welcome to the " + LauncherPaths.AppName + " Setup Wizard", 32);
             MakePageText(_pageWelcome,
-                "本向导将指导您完成 " + LauncherPaths.AppName + " 的安装过程。\n\n" +
-                "安装包已内置运行所需的全部环境（Python 运行时、上游网关、前端页面），\n" +
-                "安装完成后即可直接启动，无需再安装任何依赖。",
+                "This wizard guides you through installing " + LauncherPaths.AppName + ".\n\n" +
+                "The setup package includes everything needed to run (Python\n" +
+                "runtime, upstream gateway and web pages), so it starts right\nafter installation with no other dependencies to install.",
                 84, 90);
             MakePageText(_pageWelcome,
-                "建议在继续之前关闭其他正在运行的 WorkBuddy 程序。\n单击「下一步」继续。",
+                "Close any other running WorkBuddy programs before continuing.\nClick Next to continue.",
                 184, 50).ForeColor = SystemColors.GrayText;
         }
 
         private void BuildLocationPage()
         {
-            MakePageTitle(_pageLocation, "选择安装位置", 28);
+            MakePageTitle(_pageLocation, "Choose Install Location", 28);
             MakePageText(_pageLocation,
-                "安装向导将把程序安装到以下文件夹。若要安装到其他位置，请单击「浏览」。",
+                "Setup will install to the folder below. Click Browse to choose another.",
                 66, 24);
 
             var dirLabel = new Label();
-            dirLabel.Text = "安装到(&I):";
+            dirLabel.Text = "Folder(&I):";
             dirLabel.SetBounds(28, 124, 76, 22);
             _pageLocation.Controls.Add(dirLabel);
 
@@ -78,7 +78,7 @@ namespace WorkBuddyLauncher
             _txtDir.Text = LauncherPaths.DefaultInstallDir;
             _pageLocation.Controls.Add(_txtDir);
 
-            // 探测已安装位置（注册表卸载项记录的 InstallLocation），自动回填方便覆盖安装
+            // Reuse the installed location (InstallLocation from the registry uninstall entry) so an overwrite install needs no typing
             using (RegistryKey key = Registry.CurrentUser.OpenSubKey(LauncherPaths.UninstallRegKey))
             {
                 if (key != null)
@@ -94,19 +94,19 @@ namespace WorkBuddyLauncher
             }
 
             var btnBrowse = new Button();
-            btnBrowse.Text = "浏览…";
+            btnBrowse.Text = "Browse…";
             btnBrowse.SetBounds(412, 119, 64, 26);
             btnBrowse.Click += OnBrowseClick;
             _pageLocation.Controls.Add(btnBrowse);
 
             _chkDesktop = new CheckBox();
-            _chkDesktop.Text = "创建桌面快捷方式";
+            _chkDesktop.Text = "Add desktop shortcut";
             _chkDesktop.SetBounds(108, 158, 160, 22);
             _chkDesktop.Checked = true;
             _pageLocation.Controls.Add(_chkDesktop);
 
             _chkStartMenu = new CheckBox();
-            _chkStartMenu.Text = "创建开始菜单快捷方式";
+            _chkStartMenu.Text = "Add Start Menu shortcut";
             _chkStartMenu.SetBounds(276, 158, 190, 22);
             _chkStartMenu.Checked = true;
             _pageLocation.Controls.Add(_chkStartMenu);
@@ -117,8 +117,8 @@ namespace WorkBuddyLauncher
 
         private void BuildProgressPage()
         {
-            _lblProgressTitle = MakePageTitle(_pageProgress, "正在安装 " + LauncherPaths.AppName, 28);
-            MakePageText(_pageProgress, "正在复制文件，请稍候…", 66, 24);
+            _lblProgressTitle = MakePageTitle(_pageProgress, "Installing " + LauncherPaths.AppName, 28);
+            MakePageText(_pageProgress, "Copying files, please wait…", 66, 24);
 
             _progress = new ProgressBar();
             _progress.SetBounds(28, 116, ContentWidth - 56, 22);
@@ -130,11 +130,11 @@ namespace WorkBuddyLauncher
 
         private void BuildDonePage()
         {
-            MakePageTitle(_pageDone, LauncherPaths.AppName + " 安装完成", 36);
+            MakePageTitle(_pageDone, LauncherPaths.AppName + " has been installed", 36);
             _lblDoneDetail = MakePageText(_pageDone, string.Empty, 84, 60);
 
             _chkLaunch = new CheckBox();
-            _chkLaunch.Text = "立即启动 " + LauncherPaths.AppName;
+            _chkLaunch.Text = "Launch now: " + LauncherPaths.AppName;
             _chkLaunch.SetBounds(28, 158, 300, 24);
             _chkLaunch.Checked = true;
             _pageDone.Controls.Add(_chkLaunch);
@@ -142,14 +142,14 @@ namespace WorkBuddyLauncher
 
         private void UpdateNav()
         {
-            // 安装进行中禁止导航；失败时留在当前页显示错误，允许原路径重试或主动返回改路径。
+            // No navigation while installing. On failure stay on this page with the error: retry in place, or go back and change the folder.
             bool failedOnProgress = _pageIndex == 2 && _installFailed;
             BackButton.Visible = _pageIndex == 1 || failedOnProgress;
             BtnCancel.Visible = _pageIndex != 2 || failedOnProgress;
             NextButton.Visible = _pageIndex != 2 || failedOnProgress;
-            BackButton.Text = failedOnProgress ? "返回(&B)" : "< 上一步(&B)";
-            NextButton.Text = failedOnProgress ? "重试(&R)" :
-                (_pageIndex == 3 ? "完成(&F)" : "下一步(&N) >");
+            BackButton.Text = failedOnProgress ? "Back(&B)" : "< Back(&B)";
+            NextButton.Text = failedOnProgress ? "Retry(&R)" :
+                (_pageIndex == 3 ? "Finish(&F)" : "Next(&N) >");
             if (_pageIndex == 1) { UpdateSpaceInfo(); }
         }
 
@@ -193,7 +193,7 @@ namespace WorkBuddyLauncher
         {
             using (var dialog = new FolderBrowserDialog())
             {
-                dialog.Description = "选择安装目录";
+                dialog.Description = "Choose the install folder";
                 dialog.SelectedPath = _txtDir.Text.Trim();
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
@@ -202,7 +202,7 @@ namespace WorkBuddyLauncher
             }
         }
 
-        /// 把用户选的目录解析成**真正的安装根**（见 ValidateLocation 里的说明）。
+        /// Resolves the folder the user picked into the **real install root** (see the note in ValidateLocation).
         public static string ResolveInstallTarget(string picked)
         {
             string clean = Path.GetFullPath(picked);
@@ -222,7 +222,7 @@ namespace WorkBuddyLauncher
             string raw = _txtDir.Text.Trim();
             if (raw.Length == 0)
             {
-                MessageBox.Show(this, "请先选择安装目录。", "安装", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "Choose an install folder first.", "Install", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
 
@@ -233,41 +233,41 @@ namespace WorkBuddyLauncher
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "目录路径无效：" + ex.Message, "安装", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, "The folder path is invalid: " + ex.Message, "Install", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
 
             if (File.Exists(target))
             {
-                MessageBox.Show(this, "目标是一个已存在的文件，请换一个目录。", "安装",
+                MessageBox.Show(this, "The target is an existing file. Choose a different folder.", "Install",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
 
-            // 目录语义（issue #178）：把用户选的目录当**父目录**，程序装进它的
-            // WorkBuddyManager 子目录；只有在「选中的目录本身已经是本程序的安装目录」
-            // （覆盖安装）或「它的名字就叫 WorkBuddyManager」时才直接用它。
-            // 早先是照字面装进选中目录，于是有人选了自己的 D:\workspace —— 卸载时
-            // 那个目录被整份删掉。现在最坏情况也只是子目录陌生，不会把用户的目录当程序根。
+            // Folder meaning (issue #178): treat the folder the user picked as the **parent** and install into its
+            // WorkBuddyManager subfolder. It is used directly only when the picked folder is already this program\'s install
+            // folder (overwrite install) or is itself named WorkBuddyManager. The old code installed into the picked folder
+            // literally, so someone picked their own D:\workspace and uninstall later deleted that whole folder. Now the
+            // worst case is an unfamiliar subfolder; the user\'s folder is never mistaken for the program root.
             target = ResolveInstallTarget(target);
 
             if (LauncherPaths.LooksInstalled(target))
             {
                 string oldVersion = Maintenance.ReadVersion(target);
-                string versionText = oldVersion.Length > 0 ? "（版本 " + oldVersion + "）" : string.Empty;
-                // 目标目录里配置的服务端口若正被监听，提示安装时将自动停止
+                string versionText = oldVersion.Length > 0 ? " (version " + oldVersion + ")" : string.Empty;
+                // If the service port configured in the target folder is listening, say that setup will stop it
                 string runningNote = string.Empty;
                 string oldHost;
                 int oldPort;
                 EnvConfig.ReadHostPort(LauncherPaths.EnvFilePath(target), out oldHost, out oldPort);
                 if (HealthProbe.Check(EnvConfig.ToConnectHost(oldHost), oldPort, 800))
                 {
-                    runningNote = "\n\n检测到服务正在运行，安装时将自动停止。";
+                    runningNote = "\n\nThe service is running and will be stopped during setup.";
                 }
                 DialogResult overwrite = MessageBox.Show(this,
-                    "检测到该目录已安装 " + LauncherPaths.AppName + versionText + "。" + runningNote +
-                    "\n\n继续将卸载旧程序文件后安装新版本；个人数据（.env、账号、data）将保留。\n是否继续？",
-                    "覆盖安装", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    "An existing installation was found in this folder: " + LauncherPaths.AppName + versionText + "." + runningNote +
+                    "\n\nContinuing removes the old program files, then installs the new version. Personal data (.env, accounts, data) is kept.\nContinue?",
+                    "Overwrite Install", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (overwrite != DialogResult.Yes) { return false; }
                 _isOverwrite = true;
             }
@@ -275,8 +275,8 @@ namespace WorkBuddyLauncher
             if (!HasEnoughSpace(target))
             {
                 DialogResult proceed = MessageBox.Show(this,
-                    "目标磁盘可用空间不足 300MB，安装可能失败。仍要继续？",
-                    "安装", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                    "Less than 300 MB is free on the target drive, so setup may fail. Continue anyway?",
+                    "Install", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
                 if (proceed != DialogResult.Yes) { return false; }
             }
 
@@ -288,8 +288,8 @@ namespace WorkBuddyLauncher
         {
             _installFailed = false;
             _progress.Value = 0;
-            _lblProgressTitle.Text = "正在安装 " + LauncherPaths.AppName;
-            _lblStatus.Text = "正在复制文件，请稍候…";
+            _lblProgressTitle.Text = "Installing " + LauncherPaths.AppName;
+            _lblStatus.Text = "Copying files, please wait…";
             _pageIndex = 2;
             ShowPage(_pageProgress);
             UpdateNav();
@@ -302,17 +302,17 @@ namespace WorkBuddyLauncher
                     {
                         Exception error = task.Exception.GetBaseException();
                         _installFailed = true;
-                        _lblProgressTitle.Text = "安装未完成";
-                        _lblStatus.Text = "安装失败：" + error.Message +
-                            "\n已保留安装目录：" + target + "\n可直接重试，或点「返回」修改安装路径。";
+                        _lblProgressTitle.Text = "Installation Incomplete";
+                        _lblStatus.Text = "Installation failed: " + error.Message +
+                            "\nInstall folder kept: " + target + "\nClick Retry to try again, or Back to change the install location.";
                         UpdateNav();
                         MessageBox.Show(this,
-                            "安装失败，已保留所选安装路径。\n\n原因：" + error.Message +
-                            "\n\n可在当前页重试，或点「返回」更换安装目录。",
-                            "安装失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                            "Installation failed. The install folder you chose was kept.\n\nReason: " + error.Message +
+                            "\n\nRetry on this page, or click Back to change the install folder.",
+                            "Installation Failed", MessageBoxButtons.OK, MessageBoxIcon.Error);
                         return;
                     }
-                    _lblDoneDetail.Text = "程序已安装到：\n" + target;
+                    _lblDoneDetail.Text = "Installed to:\n" + target;
                     _pageIndex = 3;
                     ShowPage(_pageDone);
                     UpdateNav();
@@ -321,22 +321,22 @@ namespace WorkBuddyLauncher
 
         private void DoInstall(string target)
         {
-            Diag("开始安装 target=" + target + " overwrite=" + _isOverwrite);
+            Diag("install start target=" + target + " overwrite=" + _isOverwrite);
 
             if (_isOverwrite)
             {
-                // 覆盖安装：先按「保留数据」卸载旧程序文件（停运行中的服务、清快捷方式/注册表），
-                // 数据白名单（.env、data、upstream 认证与配置）原样保留
-                Report("正在关闭运行中的控制窗口…");
+                // Overwrite install: first remove the old program files in "keep data" mode (stop the running service, clear the
+                // registry entry). The data allow list (.env, data, upstream auth and config) is left untouched.
+                Report("Closing the running control window…");
                 Maintenance.CloseRunningLauncher();
 
-                Report("正在停止运行中的服务…");
+                Report("Stopping running services…");
                 Maintenance.StopServices(target);
 
-                Report("正在清理旧程序文件…");
-                // 只清注册表，**不动快捷方式**：重写同名 lnk 会让 Windows 丢掉用户
-                // 摆好的桌面图标位置（表现为每装一次图标就跳一次）。指向是否正确
-                // 交给下面的 EnsureShortcut 判断，目标变了才重建。
+                Report("Removing old program files…");
+                // Registry only; **shortcuts stay**. Rewriting a same-name lnk makes Windows forget the desktop icon position
+                // the user arranged (the icon jumps after every install). Whether it still points the right way is left to
+                // EnsureShortcut below, which rebuilds only when the target changed.
                 Maintenance.RemoveRegistryEntry();
                 Maintenance.DeleteProgramFiles(target, true, null,
                     delegate(int done, int total, string name)
@@ -345,30 +345,30 @@ namespace WorkBuddyLauncher
                         {
                             _progress.Maximum = Math.Max(total, 1);
                             _progress.Value = Math.Min(done, Math.Max(total, 1));
-                            _lblStatus.Text = "正在清理旧程序文件（" + done + "/" + Math.Max(total, 1) + "）…";
+                            _lblStatus.Text = "Removing old program files (" + done + " of " + Math.Max(total, 1) + ")…";
                         });
                     });
-                Diag("旧程序清理完成");
+                Diag("old program files removed");
             }
 
-            Report("正在解压项目文件（约需十几秒）…");
+            Report("Extracting project files (takes about ten seconds)…");
             var extracted = new System.Collections.Generic.List<string>();
             PayloadInstaller.ExtractPayload(target, OnExtractProgress, extracted);
-            Diag("解压完成：" + extracted.Count + " 个条目");
+            Diag("extracted " + extracted.Count + " entries");
 
-            Report("正在写入主程序与卸载程序…");
+            Report("Writing the launcher and the uninstaller…");
             PayloadInstaller.CopySelf(target);
-            Diag("主程序复制完成");
+            Diag("launcher copied");
             extracted.Add(LauncherPaths.AppExeName);
             extracted.Add(LauncherPaths.UninstallExeName);
 
-            Report("正在记录安装清单…");
+            Report("Writing the install manifest…");
             InstallManifest.Write(target, extracted);
-            Diag("清单已写入（卸载只删清单与程序自有目录里的文件）");
+            Diag("manifest written (uninstall deletes only listed files and the program\'s own directories)");
 
             if (_chkDesktop.Checked || _chkStartMenu.Checked)
             {
-                Report("正在创建快捷方式…");
+                Report("Creating shortcuts…");
                 string appExe = Path.Combine(target, LauncherPaths.AppExeName);
                 if (_chkDesktop.Checked)
                 {
@@ -380,21 +380,21 @@ namespace WorkBuddyLauncher
                     Directory.CreateDirectory(menuDir);
                     PayloadInstaller.EnsureShortcut(Path.Combine(menuDir, LauncherPaths.AppName + ".lnk"),
                         appExe, target, LauncherPaths.AppName);
-                    // 卸载项始终重建：它必须指向 Uninstall.exe，用户也不会去挪它，
-                    // 不存在「保留图标位置」的需求。
-                    PayloadInstaller.CreateShortcut(Path.Combine(menuDir, "卸载 " + LauncherPaths.AppName + ".lnk"),
-                        Path.Combine(target, LauncherPaths.UninstallExeName), target, "卸载 " + LauncherPaths.AppName);
+                    // The uninstall shortcut is always rebuilt: it must point to Uninstall.exe and nobody moves it, so there is
+                    // no icon position to preserve.
+                    PayloadInstaller.CreateShortcut(Path.Combine(menuDir, "Uninstall " + LauncherPaths.AppName + ".lnk"),
+                        Path.Combine(target, LauncherPaths.UninstallExeName), target, "Uninstall " + LauncherPaths.AppName);
                 }
-                Diag("快捷方式创建完成");
+                Diag("shortcuts created");
             }
 
-            Report("正在注册卸载信息…");
+            Report("Registering the uninstall entry…");
             Maintenance.RegisterUninstallEntry(target);
-            Diag("注册表写入完成");
-            Report("安装完成。");
+            Diag("registry written");
+            Report("Installation complete.");
         }
 
-        /// 安装过程诊断日志（%TEMP%\wb-install-diag.log），用于排障。
+        /// Diagnostic log for the setup process (%TEMP%\\wb-install-diag.log), for troubleshooting.
         private static readonly string DiagLogPath = Path.Combine(Path.GetTempPath(), "wb-install-diag.log");
 
         private static void Diag(string message)
@@ -414,7 +414,7 @@ namespace WorkBuddyLauncher
                 _progress.Maximum = total;
                 _progress.Value = Math.Min(done, total);
                 string shown = name.Length > 56 ? name.Substring(0, 56) + "…" : name;
-                _lblStatus.Text = "正在解压（" + done + "/" + total + "）：" + shown;
+                _lblStatus.Text = "Extracting (" + done + " of " + total + "): " + shown;
             });
         }
 
@@ -428,17 +428,17 @@ namespace WorkBuddyLauncher
                 }
                 catch (Exception ex)
                 {
-                    MessageBox.Show(this, "启动失败：" + ex.Message, LauncherPaths.AppName,
+                    MessageBox.Show(this, "Could not start: " + ex.Message, LauncherPaths.AppName,
                         MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
-            // Application.Run 模式下赋值 DialogResult 不会关窗，必须显式 Close
+            // Setting DialogResult does not close the window under Application.Run; Close() is required
             Close();
         }
 
         private void UpdateSpaceInfo()
         {
-            string text = "所需空间：约 400 MB";
+            string text = "Space required: about 400 MB";
             try
             {
                 string rootPath = Path.GetPathRoot(Path.GetFullPath(_txtDir.Text.Trim()));
@@ -448,7 +448,7 @@ namespace WorkBuddyLauncher
                     if (drive.IsReady)
                     {
                         long freeGB = drive.AvailableFreeSpace / (1024L * 1024 * 1024);
-                        text += "      该磁盘可用空间：" + freeGB + " GB";
+                        text += "      Free space on this drive: " + freeGB + " GB";
                     }
                 }
             }
