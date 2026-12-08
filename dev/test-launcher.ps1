@@ -210,11 +210,11 @@ public class WinCap6
 '@ -ReferencedAssemblies System.Drawing
 [WinCap6]::Capture($win, (Join-Path $env:TEMP 'wb-ctrl-initial.png'))
 
-# 点击「启动项目」
-$startBtn = [WbWin]::FindChild($win, 'BUTTON', '启动项目')
-if ($startBtn -eq [IntPtr]::Zero) { Write-Host 'FAIL: 未找到「启动项目」按钮'; $proc.Kill(); exit 1 }
+# Click "Start Project"
+$startBtn = [WbWin]::FindChild($win, 'BUTTON', 'Start Project')
+if ($startBtn -eq [IntPtr]::Zero) { Write-Host 'FAIL: Start Project button not found'; $proc.Kill(); exit 1 }
 [WbWin]::Click($startBtn)
-Write-Host 'OK: 已点击「启动项目」，等待服务就绪…'
+Write-Host 'OK: clicked Start Project, waiting for the service to be ready…'
 
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 $healthy = Wait-Healthy 150
@@ -223,12 +223,12 @@ if (-not $healthy) { Write-Host 'FAIL: 服务未就绪'; $proc.Kill(); exit 1 }
 
 Start-Sleep -Seconds 3
 [WinCap6]::Capture($win, (Join-Path $env:TEMP 'wb-ctrl-running.png'))
-$stateText = [WbWin]::FindChild($win, 'STATIC', '运行中')
-Write-Host ('状态文本「运行中」: ' + ($stateText -ne [IntPtr]::Zero))
+$stateText = [WbWin]::FindChild($win, 'STATIC', 'Running')
+Write-Host ('state text "Running": ' + ($stateText -ne [IntPtr]::Zero))
 
-# 「打开面板」按钮存在
-$openBtn = [WbWin]::FindChild($win, 'BUTTON', '打开面板')
-Write-Host ('「打开面板」按钮存在: ' + ($openBtn -ne [IntPtr]::Zero))
+# "Open Panel" button exists
+$openBtn = [WbWin]::FindChild($win, 'BUTTON', 'Open Panel')
+Write-Host ('Open Panel button exists: ' + ($openBtn -ne [IntPtr]::Zero))
 $browser = Get-Process -Name msedge,chrome,firefox -ErrorAction SilentlyContinue
 Write-Host ('浏览器进程存在（面板自动打开）: ' + ($null -ne $browser -and @($browser).Count -gt 0))
 
@@ -240,7 +240,7 @@ if ($editItems.Count -lt 2) { Write-Host ('FAIL: 输入框不足（' + $editItem
 $portBox = [IntPtr]$editItems[1][0]
 Write-Host ('[diag] 端口框 hwnd=' + $portBox)
 [WbWin]::SetText($portBox, '17865')
-$saveBtn = [WbWin]::FindChild($win, 'BUTTON', '保存配置')
+$saveBtn = [WbWin]::FindChild($win, 'BUTTON', 'Save')
 if ($saveBtn -eq [IntPtr]::Zero) { Write-Host 'FAIL: 未找到保存按钮'; $proc.Kill(); exit 1 }
 [WbWin]::Click($saveBtn)
 
@@ -250,7 +250,7 @@ function Wait-DialogAndConfirm($seconds) {
         Start-Sleep -Milliseconds 400
         $dialog = [WbTop]::FindDialog($proc.Id)
         if ($dialog -ne [IntPtr]::Zero) {
-            $okBtn = [WbWin]::FindChild($dialog, 'BUTTON', '确定')
+            $okBtn = [WbWin]::FindChild($dialog, 'BUTTON', 'OK')
             if ($okBtn -ne [IntPtr]::Zero) { [WbWin]::Click($okBtn); return $true }
         }
     }
@@ -282,16 +282,16 @@ $tipDeadline = (Get-Date).AddSeconds(10)
 while ((Get-Date) -lt $tipDeadline) {
     Start-Sleep -Milliseconds 400
     $dialog = (Get-Process -Id $proc.Id).MainWindowHandle
-    $okBtn = [WbWin]::FindChild($dialog, 'BUTTON', '确定')
+    $okBtn = [WbWin]::FindChild($dialog, 'BUTTON', 'OK')
     if ($okBtn -ne [IntPtr]::Zero) { [WbWin]::Click($okBtn); break }
 }
 Start-Sleep -Seconds 1
 
-# 点击「关闭项目」→ 等端口释放
-$stopBtn = [WbWin]::FindChild($win, 'BUTTON', '关闭项目')
-if ($stopBtn -eq [IntPtr]::Zero) { Write-Host 'FAIL: 未找到「关闭项目」按钮'; $proc.Kill(); exit 1 }
+# Click "Stop Project" → wait for the port to be released
+$stopBtn = [WbWin]::FindChild($win, 'BUTTON', 'Stop Project')
+if ($stopBtn -eq [IntPtr]::Zero) { Write-Host 'FAIL: Stop Project button not found'; $proc.Kill(); exit 1 }
 [WbWin]::Click($stopBtn)
-Write-Host 'OK: 已点击「关闭项目」，等待端口释放…'
+Write-Host 'OK: clicked Stop Project, waiting for the port to be released…'
 $stopped = Wait-Gone
 Write-Host ('服务已停止: ' + $stopped)
 if (-not $stopped) { Write-Host 'FAIL: 服务未停止' }

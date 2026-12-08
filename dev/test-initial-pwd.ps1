@@ -54,9 +54,9 @@ while ((Get-Date) -lt $deadline) {
 }
 if ($win -eq [IntPtr]::Zero) { Write-Host 'FAIL: 控制窗口未出现'; $proc.Kill(); exit 1 }
 [WbWin]::SetForegroundWindow($win) | Out-Null
-$startBtn = [WbWin]::FindChild($win, 'BUTTON', '启动项目')
+$startBtn = [WbWin]::FindChild($win, 'BUTTON', 'Start Project')
 [WbWin]::Click($startBtn)
-Write-Host 'OK: 已点击「启动项目」'
+Write-Host 'OK: clicked Start Project'
 
 # 4. 等待服务就绪
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
@@ -101,7 +101,7 @@ Write-Host ('剪贴板长度: ' + $clip.Length + '  日志密码长度: ' + $log
 Check ($clip -eq $logPwd -and $clip.Length -gt 0) '剪贴板密码与日志一致'
 
 # 点确定关闭弹窗
-$okBtn = [WbWin]::FindChildByPrefix($mb, 'BUTTON', '确定')
+$okBtn = [WbWin]::FindChildByPrefix($mb, 'BUTTON', 'OK')
 [WbWin]::Click($okBtn)
 Start-Sleep -Seconds 1
 

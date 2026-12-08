@@ -3,7 +3,7 @@ using System.IO;
 
 namespace WorkBuddyLauncher
 {
-    /// 应用级常量与固定路径。
+    /// Application-wide constants and fixed paths.
     internal static class LauncherPaths
     {
         public const string AppName = "WorkBuddy Manager";
@@ -11,10 +11,10 @@ namespace WorkBuddyLauncher
         public const string UninstallExeName = "Uninstall.exe";
         public const string UninstallRegKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\WorkBuddyManager";
 
-        /// 内嵌 payload 的资源名（csc -resource:payload.zip,payload.zip）。
+        /// Embedded payload resource name (csc -resource:payload.zip,payload.zip).
         public const string PayloadResourceName = "payload.zip";
 
-        /// 安装标识：payload 解压产物之一，用它判断目录里是否是一个安装好的项目。
+        /// Install marker: a payload member whose presence means the directory holds an installed project.
         private const string InstallMarker = @"server\main.py";
 
         public static bool LooksInstalled(string dir)
@@ -31,7 +31,7 @@ namespace WorkBuddyLauncher
             }
         }
 
-        /// 项目内脚本路径（start/prepare/service-tools 等都在 windows\ 下）。
+        /// Project script paths (start/prepare/service-tools etc. live under windows\).
         public static string ScriptPath(string root, string fileName)
         {
             return Path.Combine(Path.Combine(root, "windows"), fileName);
@@ -42,7 +42,7 @@ namespace WorkBuddyLauncher
             return Path.Combine(root, ".env");
         }
 
-        /// 启动器偏好目录（%APPDATA%\WorkBuddyManager）。
+        /// Launcher preferences directory (%APPDATA%\WorkBuddyManager).
         public static string AppDataDir
         {
             get
@@ -66,7 +66,7 @@ namespace WorkBuddyLauncher
             }
         }
 
-        /// 开始菜单的程序组目录（%APPDATA%\Microsoft\Windows\Start Menu\Programs\WorkBuddy Manager）。
+        /// Start Menu program group (%APPDATA%\Microsoft\Windows\Start Menu\Programs\WorkBuddy Manager).
         public static string StartMenuFolder
         {
             get

@@ -11,7 +11,10 @@ export const LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja', 'ko'] as const;
 export type Locale = (typeof LOCALES)[number];
 
 /** 简体中文是源语言：其它语言缺键时回退到它。 */
-export const DEFAULT_LOCALE: Locale = 'zh-CN';
+export const SOURCE_LOCALE: Locale = 'zh-CN';
+
+/** 首屏默认语言：未保存偏好、浏览器语言也不在支持列表时用它。 */
+export const DEFAULT_LOCALE: Locale = 'en';
 
 export const STORAGE_KEY = 'workbuddy-manager:locale';
 

@@ -74,7 +74,7 @@ class AutostartProjectTriggerTest(unittest.TestCase):
         """把「Load/Shown 都不触发」这个实测结论留在代码旁 —— 否则下一个人会再试一次。"""
         self.assertIn('Load', self.src)
         self.assertIn('Shown', self.src)
-        self.assertRegex(self.src, r'都不会触发|实测',
+        self.assertRegex(self.src, r'never fire|Measured',
                          '注释里应写明这是实测结论，而不是推断')
 
 

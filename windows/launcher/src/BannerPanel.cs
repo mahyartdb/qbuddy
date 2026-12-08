@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace WorkBuddyLauncher
 {
-    /// 安装向导风格的头部横幅：蓝色渐变 + 标题/副标题（向导窗口与控制窗口共用）。
+    /// Blue gradient header with title and subtitle, shared by the wizard and control windows.
     internal sealed class BannerPanel : Panel
     {
         private readonly Label _title = new Label();
@@ -16,8 +16,8 @@ namespace WorkBuddyLauncher
             Dock = DockStyle.Top;
             Height = height;
 
-            // 面板尚未挂到窗体时 Font 会落到英文默认字体（中文回退宋体），
-            // 这里显式取系统中文字体，保证横幅文字与页面正文一致
+            // Before the panel is parented to a form, Font falls back to a default; take the
+            // system message-box font so the banner text matches the page body
             FontFamily uiFamily = SystemFonts.MessageBoxFont.FontFamily;
 
             _title.BackColor = Color.Transparent;

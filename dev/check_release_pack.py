@@ -56,7 +56,7 @@ def main() -> int:
         shutil.copytree(ROOT / rel, repo / rel,
                         ignore=shutil.ignore_patterns('__pycache__', '.pytest_cache'))
     shutil.copytree(ROOT / 'web' / 'out', repo / 'web' / 'out')
-    for name in ('.env.example', 'README.md', 'README.en.md', 'CHANGELOG.md', 'LICENSE',
+    for name in ('.env.example', 'README.md', 'README.zh.md', 'CHANGELOG.md', 'LICENSE',
                  'Dockerfile', 'docker-compose.yml', 'docker-compose.full.yml'):
         src = ROOT / name
         if src.is_file():

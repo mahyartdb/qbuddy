@@ -1,24 +1,23 @@
-﻿# WorkBuddy Manager —— 跨机器通用自动化更新程序（Windows）
+﻿# WorkBuddy Manager - automatic updater (Windows)
 param([switch]$AllowUnverified)
 $ErrorActionPreference = 'Stop'
-# 脚本住在 windows\ 子目录里：项目根（server/、web/out、.env、upstream/ 所在处）
-# 是它的上一级。拼项目内的路径一律用 $root；只有找**同一目录里的兄弟脚本**才用 $scriptDir。
+# Project root (server/, web/out, .env, upstream/) is the parent of windows\. Use $root for in-project
+# paths; $scriptDir only for sibling scripts in this folder.
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $scriptDir
 Set-Location $root
 
-# 启用现代 TLS 协议支持
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12 -bor [System.Net.SecurityProtocolType]::Tls13
 
 Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host "        WorkBuddy Manager 通用自动更新程序        " -ForegroundColor Cyan
+Write-Host "        WorkBuddy Manager automatic updater        " -ForegroundColor Cyan
 Write-Host "==================================================" -ForegroundColor Cyan
 
-# ── 1. 动态自适应探测用户下载路径（毫秒级精准定位，不搜全盘）─
+# ── 1. Locate the user's download folders (targeted probes, no full-disk scan)─
 function Get-SmartDownloadDirectories {
     $dirs = [System.Collections.Generic.List[string]]::new()
 
-    # (1) 读取 .env 中用户显式指定的下载目录（若有）
+    # (1) Download folder set explicitly in .env
     $envPath = Join-Path $root '.env'
     if (Test-Path $envPath) {
         foreach ($line in Get-Content $envPath) {
@@ -29,7 +28,7 @@ function Get-SmartDownloadDirectories {
         }
     }
 
-    # (2) 探测 Windows 注册表系统权威下载文件夹（哪怕用户把下载移到了 D/E/F 盘也能精准命中）
+    # (2) Downloads folder from the registry User Shell Folders key (honours a relocated Downloads folder)
     try {
         $regKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders'
         $regVal = (Get-ItemProperty -Path $regKey -ErrorAction SilentlyContinue).'{374DE290-123F-4565-9164-39C4925E467B}'
@@ -43,7 +42,7 @@ function Get-SmartDownloadDirectories {
         }
     } catch {}
 
-    # (3) 探测 IDM (Internet Download Manager) 注册表配置目录（若安装过）
+    # (3) IDM download folders from its registry settings, if installed
     try {
         $idmKey = 'HKCU:\Software\DownloadManager'
         $idmProps = Get-ItemProperty -Path $idmKey -ErrorAction SilentlyContinue
@@ -57,7 +56,7 @@ function Get-SmartDownloadDirectories {
         }
     } catch {}
 
-    # (4) 默认 UserProfile 下的 Downloads（作为双保险兜底）
+    # (4) Default Downloads folder under the user profile (fallback)
     $defaultDownloads = Join-Path ([Environment]::GetFolderPath('UserProfile')) 'Downloads'
     if (Test-Path $defaultDownloads) {
         if (-not $dirs.Contains($defaultDownloads)) { $dirs.Add($defaultDownloads) }
@@ -65,7 +64,7 @@ function Get-SmartDownloadDirectories {
         if ((Test-Path $compDef) -and (-not $dirs.Contains($compDef))) { $dirs.Add($compDef) }
     }
 
-    # (5) 当前项目所在根目录（支持用户直接拖入或保存在本目录）
+    # (5) Project root (package dropped or saved here)
     if (-not $dirs.Contains($root)) { $dirs.Add($root) }
 
     return $dirs
@@ -78,7 +77,7 @@ function Find-LocalPackage {
     )
     foreach ($d in $searchDirectories) {
         if (-not (Test-Path $d)) { continue }
-        # 只识别官方命名的 .tar.gz 归档包（大小与临时后缀做粗筛）
+        # Only official .tar.gz names; size and temp-suffix filters weed out partial downloads
         $candidates = Get-ChildItem -Path $d -Filter "workbuddy-manager-*.tar.gz" -Recurse -Depth 2 -ErrorAction SilentlyContinue | `
             Where-Object {
                 $_.Length -gt 5000000 -and `
@@ -100,15 +99,15 @@ function Find-LocalPackage {
     return $null
 }
 
-# ── 2. 免 API 限制的版本检测（彻底杜绝 GitHub API 403 频率超限）──
+# ── 2. Version lookup without the GitHub API (avoids the 403 rate limit)──
 
-# GitHub 镜像（issue #216）：国内机器直连 github.com / api.github.com 常超时。
-# gh-proxy 一类服务的用法是「镜像基址 + 完整原始地址」。只在显式配置时启用；
-# 走镜像时**不发送任何 Token**（镜像会把请求转给第三方）。
+# GitHub mirror (issue #216): direct github.com / api.github.com access often times out on machines in mainland China.
+# gh-proxy type services take "mirror base + full original URL". Used only when configured;
+# **no token is ever sent** through a mirror (it forwards the request to a third party).
 function Get-GitHubMirror {
     $raw = $env:WB_GITHUB_MIRROR
     if (-not $raw) {
-        # 面板里配的镜像存在数据库里，这个独立脚本读不到；.env 是它能拿到的口径。
+        # A mirror set in the web panel lives in the database; this standalone script only sees .env.
         $envPath = Join-Path $root '.env'
         if (Test-Path $envPath) {
             foreach ($line in Get-Content $envPath) {
@@ -123,7 +122,7 @@ function Get-GitHubMirror {
     $raw = $raw.Trim()
     if ($raw -notmatch '^https?://') { $raw = 'https://' + $raw }
     if ($raw -notmatch '^https?://[^/?#]+') { return '' }
-    # 拼地址的规则是「基址 + 完整原始地址」：带查询串/片段必然拼出错误页，直接不用
+    # Base + full original URL: a query string or fragment would build an error page, so reject it
     if ($raw -match '[?#]') { return '' }
     return $raw.TrimEnd('/') + '/'
 }
@@ -150,11 +149,11 @@ function Get-LatestGitHubTag {
 
     $curlExe = (Get-Command curl.exe -ErrorAction SilentlyContinue).Source
 
-    # 方式 0: 经镜像取 Releases API（镜像可代理 api.github.com，且不受网页正文限制）
+    # Method 0: Releases API through the mirror (mirrors proxy api.github.com, no web-page restriction)
     if ($mirrorBase) {
         try {
             $apiParams = @{
-                Uri = "$mirrorBase" + 'https://api.github.com/repos/ithtelab/workbuddy-manager/releases/latest'
+                Uri = "$mirrorBase" + 'https://api.github.com/repos/mahyartdb/qbuddy/releases/latest'
                 Headers = @{"User-Agent"="workbuddy-updater"}
                 TimeoutSec = 15
             }
@@ -167,18 +166,19 @@ function Get-LatestGitHubTag {
                 return @{ Tag = $res.tag_name; Proxy = ''; Digest = $digest }
             }
         } catch {
-            Write-Host "[WARN] 镜像版本检测失败，回退直连：$($_.Exception.Message)" -ForegroundColor Yellow
+            Write-Host "[WARN] Version check via mirror failed, falling back to direct: $($_.Exception.Message)" -ForegroundColor Yellow
         }
     }
 
-    # 方式 1: 直接向 github.com 发起 HEAD 请求取重定向 Location（无 60次/小时 API 限制）
-    # 注意：gh-proxy 一类镜像只放行资源下载，对网页正文返回 403，所以这条**不走镜像**。
+    # Method 1: HEAD on github.com, read the redirect Location (no 60 req/h API limit)
+    # Note: gh-proxy-style mirrors serve only release assets and return 403 for web pages,
+    #       so this one **never uses the mirror**.
     if ($curlExe) {
         foreach ($p in $proxyList) {
             try {
                 $cArgs = @('-s', '-I', '--connect-timeout', '4')
                 if ($p) { $cArgs += @('-x', $p) }
-                $cArgs += 'https://github.com/ithtelab/workbuddy-manager/releases/latest'
+                $cArgs += 'https://github.com/mahyartdb/qbuddy/releases/latest'
                 $lines = & $curlExe $cArgs
                 foreach ($line in $lines) {
                     if ($line -match 'location:\s*.*?/releases/tag/([^\r\n/?#]+)') {
@@ -192,7 +192,7 @@ function Get-LatestGitHubTag {
         }
     }
 
-    # 方式 2: 通过 git ls-remote 获取最新 tag（按 .NET 真实语义化版本大小排序，无 API 限制）
+    # Method 2: git ls-remote for the newest tag (sorted as real .NET versions, no API limit)
     try {
         $tags = git ls-remote --tags origin
         if ($tags) {
@@ -216,18 +216,18 @@ function Get-LatestGitHubTag {
         }
     } catch {}
 
-    # 方式 3: 兜底调用 API
+    # Method 3: API as last resort
     foreach ($p in $proxyList) {
         try {
             $apiParams = @{
-                Uri = "https://api.github.com/repos/ithtelab/workbuddy-manager/releases/latest"
+                Uri = "https://api.github.com/repos/mahyartdb/qbuddy/releases/latest"
                 Headers = @{"User-Agent"="PowerShell"}
                 TimeoutSec = 4
             }
             if ($p) { $apiParams['Proxy'] = $p }
             $res = Invoke-RestMethod @apiParams
             if ($res.tag_name) {
-                # 顺手取发布包摘要（下载后核对用；Releases 页面上是同一个值）
+                # Also grab the package digest for the post-download check (same value as on the Releases page)
                 $digest = ''
                 foreach ($a in @($res.assets)) {
                     if ($a.name -like '*.tar.gz') { $digest = "$($a.digest)" }
@@ -240,12 +240,12 @@ function Get-LatestGitHubTag {
     return $null
 }
 
-# ── 3. 发布包完整性校验（sha256）────────────────────────────
+# ── 3. Release package integrity check (sha256)────────────────────────────
 function Test-PackageDigest {
     param(
         [string]$archivePath,
-        # 发布页给的摘要，形如 "sha256:abc…"；只有走 GitHub API 那条路才拿得到，
-        # 免 API 的重定向路径拿不到 —— 那时只打印本地摘要供人工比对。
+        # Release-page digest, e.g. "sha256:abc..."; only the GitHub API paths can supply it. The
+        # API-free redirect path cannot, so the package is refused unless -AllowUnverified is given.
         [string]$expectedDigest
     )
     if (-not (Test-Path $archivePath)) { return $false }
@@ -255,36 +255,36 @@ function Test-PackageDigest {
     if ($expectedDigest -and $expectedDigest.StartsWith('sha256:')) {
         $want = $expectedDigest.Substring(7).Trim().ToLower()
         if ($actual -eq $want) {
-            Write-Host "[SUCCESS] 发布包校验通过（sha256 与发布页一致）：$($actual.Substring(0,16))…" -ForegroundColor Green
+            Write-Host "[SUCCESS] Package verified (sha256 matches the release page): $($actual.Substring(0,16))..." -ForegroundColor Green
             return $true
         }
-        Write-Host "[ERROR] ❌ 发布包 sha256 与发布页不一致，已拒绝安装！" -ForegroundColor Red
-        Write-Host "[ERROR]   发布页：$want" -ForegroundColor Red
-        Write-Host "[ERROR]   下载到：$actual" -ForegroundColor Red
-        Write-Host "[ERROR]   多为下载不完整（重下一次即可）；始终不一致就别装了。" -ForegroundColor Red
+        Write-Host "[ERROR] ❌ Package sha256 does not match the release page; installation refused." -ForegroundColor Red
+        Write-Host "[ERROR]   Release page: $want" -ForegroundColor Red
+        Write-Host "[ERROR]   Downloaded:   $actual" -ForegroundColor Red
+        Write-Host "[ERROR]   Usually an incomplete download (download it again); if it never matches, do not install." -ForegroundColor Red
         return $false
     }
 
     if ($AllowUnverified) {
-        Write-Host "[WARN] 未取得发布页摘要，按 -AllowUnverified 继续（无法证明包未被替换）。" -ForegroundColor Yellow
-        Write-Host "[WARN] 本地 sha256：$actual" -ForegroundColor Yellow
+        Write-Host "[WARN] No release-page digest available; continuing due to -AllowUnverified (cannot prove the package was not swapped)." -ForegroundColor Yellow
+        Write-Host "[WARN] Local sha256: $actual" -ForegroundColor Yellow
         return $true
     }
-    Write-Host "[ERROR] 未取得发布页摘要，无法校验安装包，已拒绝安装。" -ForegroundColor Red
-    Write-Host "[INFO] 本地 sha256：$actual" -ForegroundColor Cyan
-    Write-Host "[INFO] 请确认网络能访问 GitHub API 后重试；只在确认包来自官方发布页时才加 -AllowUnverified。" -ForegroundColor DarkGray
+    Write-Host "[ERROR] No release-page digest available, so the package cannot be verified; installation refused." -ForegroundColor Red
+    Write-Host "[INFO] Local sha256: $actual" -ForegroundColor Cyan
+    Write-Host "[INFO] Retry once the GitHub API is reachable; add -AllowUnverified only if you are sure the package came from the official release page." -ForegroundColor DarkGray
     return $false
 }
 
-# ── 4. 版本比对与流程确认 ─────────────────────────────────
-$currentVer = "未知"
+# ── 4. Version comparison and confirmation ─────────────────────────────────
+$currentVer = "unknown"
 $verFile = Join-Path $root '.version'
 if (Test-Path $verFile) {
     $currentVer = (Get-Content $verFile -Raw).Trim()
 }
-Write-Host "[INFO] 本地当前运行版本: $currentVer" -ForegroundColor White
+Write-Host "[INFO] Local version: $currentVer" -ForegroundColor White
 
-Write-Host "[INFO] 正在获取 GitHub 官方最新发布版本..."
+Write-Host "[INFO] Fetching the latest GitHub release version..."
 $tagInfo = Get-LatestGitHubTag
 $latestVer = if ($tagInfo) { $tagInfo.Tag } else { $null }
 $detectedProxy = if ($tagInfo) { $tagInfo.Proxy } else { if ($env:HTTPS_PROXY) { $env:HTTPS_PROXY } else { 'http://127.0.0.1:7897' } }
@@ -292,25 +292,25 @@ $detectedProxy = if ($tagInfo) { $tagInfo.Proxy } else { if ($env:HTTPS_PROXY) {
 $searchDirs = Get-SmartDownloadDirectories
 $existingPkg = Find-LocalPackage -searchDirectories $searchDirs -targetVersion $null
 
-# 若网络未连通但找到了离线包，从离线包文件名直接推导版本号
+# Offline but a local package exists: take the version from its file name
 if (-not $latestVer -and $existingPkg) {
     if ($existingPkg.Name -match 'workbuddy-manager-(v?\d+\.\d+\.\d+[\w\.\-]*)\.tar\.gz') {
         $latestVer = $Matches[1]
-        Write-Host "[INFO] 已根据本地离线安装包识别版本: $latestVer" -ForegroundColor Yellow
+        Write-Host "[INFO] Version identified from a local offline package: $latestVer" -ForegroundColor Yellow
     } else {
-        $latestVer = "离线安装包"
+        $latestVer = "offline package"
     }
 }
 
-# 若网络未连通且没有任何离线包，提示前往面板点「一键更新」或手动下载
+# Offline with no local package: offer the panel's one-click update or a manual download
 if (-not $latestVer -and -not $existingPkg) {
-    Write-Host "[WARN] 无法连接 GitHub 且未在常用目录中找到离线安装包。" -ForegroundColor Yellow
-    Write-Host "[INFO] 已检索目录: $($searchDirs -join ' | ')" -ForegroundColor DarkGray
-    Write-Host "[TIP] 提示：您可登录 Web 管理面板，在「系统设置 → 一键更新」中直接更新。" -ForegroundColor Cyan
-    $openBrowser = Read-Host "是否在浏览器中打开 GitHub Releases 页面手动下载？(Y/n)"
+    Write-Host "[WARN] Cannot reach GitHub and no offline package was found in the usual folders." -ForegroundColor Yellow
+    Write-Host "[INFO] Folders searched: $($searchDirs -join ' | ')" -ForegroundColor DarkGray
+    Write-Host "[TIP] You can also sign in to the web panel and update directly from System settings > One-click update." -ForegroundColor Cyan
+    $openBrowser = Read-Host "Open the GitHub Releases page in the browser to download manually? (Y/n)"
     if ($openBrowser -ne 'n' -and $openBrowser -ne 'N') {
-        Start-Process "https://github.com/ithtelab/workbuddy-manager/releases"
-        Write-Host "[WAIT] 正在监听下载目录（下载完 tar.gz 后会自动识别并更新）..." -ForegroundColor Cyan
+        Start-Process "https://github.com/mahyartdb/qbuddy/releases"
+        Write-Host "[WAIT] Watching the download folders (the tar.gz is picked up automatically once downloaded)..." -ForegroundColor Cyan
         
         $startTime = [DateTime]::Now
         while ($true) {
@@ -321,12 +321,12 @@ if (-not $latestVer -and -not $existingPkg) {
                 if ($detected.Name -match 'workbuddy-manager-(v?\d+\.\d+\.\d+[\w\.\-]*)\.tar\.gz') {
                     $latestVer = $Matches[1]
                 } else {
-                    $latestVer = "离线安装包"
+                    $latestVer = "offline package"
                 }
                 break
             }
             if (([DateTime]::Now - $startTime).TotalSeconds -gt 300) {
-                Write-Host "[ERROR] 等待下载超时，更新已取消。" -ForegroundColor Red
+                Write-Host "[ERROR] Timed out waiting for the download; update cancelled." -ForegroundColor Red
                 exit 1
             }
         }
@@ -335,33 +335,32 @@ if (-not $latestVer -and -not $existingPkg) {
     }
 }
 
-Write-Host "[INFO] 官方最新版本: $latestVer" -ForegroundColor Green
+Write-Host "[INFO] Latest release version: $latestVer" -ForegroundColor Green
 
 if ($currentVer -eq $latestVer) {
-    Write-Host "[INFO] 当前已是最新版本 ($currentVer)。" -ForegroundColor Green
-    $reinstall = Read-Host "是否强制重新更新覆盖？(y/N)"
+    Write-Host "[INFO] Already on the latest version ($currentVer)." -ForegroundColor Green
+    $reinstall = Read-Host "Force a reinstall and overwrite anyway? (y/N)"
     if ($reinstall -ne 'y' -and $reinstall -ne 'Y') {
-        Write-Host "[INFO] 操作已安全退出。"
+        Write-Host "[INFO] Exited without making any changes."
         exit 0
     }
 }
 
-# ── 5. 安装包捕获与摘要校验 ───────────────────────────────
+# ── 5. Fetch the package and verify its digest ───────────────────────────────
 $tempTar = Join-Path $root "update_temp.tar.gz"
 if (Test-Path $tempTar) { Remove-Item $tempTar -Force }
 
 $targetPkg = Find-LocalPackage -searchDirectories $searchDirs -targetVersion $latestVer
-# 走 GitHub API 时顺手拿到的发布页摘要（形如 sha256:…）；免 API 路径为空
+# Digest captured with the GitHub API lookup (sha256:...); empty on the API-free path
 $expectedDigest = if ($tagInfo -and $tagInfo.Digest) { "$($tagInfo.Digest)" } else { '' }
 
-# 免 API 的版本检测（HEAD/重定向）拿不到摘要，但**摘要校验不能因此跳过**：
-# 再向 Releases API 要一次 asset.digest。拿不到就由 Test-PackageDigest 拒绝安装
-# （除非显式 -AllowUnverified）——「本机下载目录里恰好有个同名包」是最现实的
-# 投毒路径，不能默认放行。
+# The API-free version lookup (HEAD/redirect) returns no digest, but **the digest check must not
+# be skipped**: ask the Releases API once more for asset.digest. If that fails too, the digest check
+# below refuses the install (unless -AllowUnverified is given) -- "a same-named package happens to sit
+# in the local download folder" is the most realistic poisoning path, so it must not pass by default.
 if (-not $expectedDigest -and $latestVer) {
     try {
-        # 配了镜像时先经镜像取摘要（api.github.com 可被镜像代理）
-        $apiUrl = "https://api.github.com/repos/ithtelab/workbuddy-manager/releases/tags/$latestVer"
+        $apiUrl = "https://api.github.com/repos/mahyartdb/qbuddy/releases/tags/$latestVer"
         $apiTargets = @()
         if ($mirrorBase) { $apiTargets += (New-MirrorUrl -Url $apiUrl -Mirror $mirrorBase) }
         $apiTargets += $apiUrl
@@ -375,38 +374,38 @@ if (-not $expectedDigest -and $latestVer) {
                 break
             } catch {}
         }
-        if (-not $release) { throw '所有地址都取不到 Releases API' }
+        if (-not $release) { throw 'No Releases API endpoint could be reached' }
         foreach ($asset in $release.assets) {
             if ($asset.name -like 'workbuddy-manager-*.tar.gz' -and $asset.digest) {
                 $expectedDigest = [string]$asset.digest
-                Write-Host "[INFO] 已取得发布页摘要：$expectedDigest" -ForegroundColor DarkGray
+                Write-Host "[INFO] Release-page digest obtained: $expectedDigest" -ForegroundColor DarkGray
                 break
             }
         }
     } catch {
-        Write-Host "[WARN] 无法从 GitHub API 取得摘要：$($_.Exception.Message)" -ForegroundColor Yellow
+        Write-Host "[WARN] Could not get the digest from the GitHub API: $($_.Exception.Message)" -ForegroundColor Yellow
     }
 }
 
 if ($targetPkg) {
-    Write-Host "[INFO] 已在目录中识别到本地安装包: $($targetPkg.FullName)" -ForegroundColor Green
+    Write-Host "[INFO] Local release package found: $($targetPkg.FullName)" -ForegroundColor Green
     Copy-Item -Path $targetPkg.FullName -Destination $tempTar -Force
 } else {
-    $tarUrl = "https://github.com/ithtelab/workbuddy-manager/releases/download/$latestVer/workbuddy-manager-$latestVer.tar.gz"
+    $tarUrl = "https://github.com/mahyartdb/qbuddy/releases/download/$latestVer/workbuddy-manager-$latestVer.tar.gz"
     $curlExe = (Get-Command curl.exe -ErrorAction SilentlyContinue).Source
     $downloadSuccess = $false
 
-    # 尝试方式 1: 使用 curl.exe 命令行静默下载
-    # 配了镜像时先走镜像，失败再直连 —— 镜像自己也会抖，不能因为它挂了就没法更新。
+    # Attempt 1: silent download with curl.exe
+    # Mirror first when configured, then direct: mirrors can be flaky and must not block updates.
     if ($curlExe) {
         $downloadTargets = @()
         if ($mirrorBase) { $downloadTargets += (New-MirrorUrl -Url $tarUrl -Mirror $mirrorBase) }
         $downloadTargets += $tarUrl
         foreach ($dlUrl in $downloadTargets) {
             if ($mirrorBase -and $dlUrl -ne $tarUrl) {
-                Write-Host "[INFO] 正在尝试经镜像下载官方发布包 ($latestVer)..." -ForegroundColor Cyan
+                Write-Host "[INFO] Trying to download the official release package via the mirror ($latestVer)..." -ForegroundColor Cyan
             } else {
-                Write-Host "[INFO] 正在尝试后台下载官方发布包 ($latestVer)..." -ForegroundColor Cyan
+                Write-Host "[INFO] Trying to download the official release package in the background ($latestVer)..." -ForegroundColor Cyan
             }
             $cArgsBase = @('-L', '--fail', '--connect-timeout', '10')
             if ($detectedProxy) { $cArgsBase += @('-x', $detectedProxy) }
@@ -415,22 +414,22 @@ if ($targetPkg) {
 
             if ($LASTEXITCODE -eq 0 -and (Test-Path $tempTar) -and ((Get-Item $tempTar).Length -gt 5000000)) {
                 $downloadSuccess = $true
-                Write-Host "[SUCCESS] 发布包下载完成。" -ForegroundColor Green
+                Write-Host "[SUCCESS] Release package downloaded." -ForegroundColor Green
                 break
             }
             Remove-Item $tempTar -Force -ErrorAction SilentlyContinue
             if ($dlUrl -ne $tarUrl) {
-                Write-Host "[WARN] 镜像下载失败，回退直连..." -ForegroundColor Yellow
+                Write-Host "[WARN] Mirror download failed, falling back to direct..." -ForegroundColor Yellow
             }
         }
     }
 
-    # 尝试方式 2: 调起浏览器下载并自动监听感应
+    # Browser download: open the link and watch the download folders
     if (-not $downloadSuccess) {
-        Write-Host "[WARN] 命令行下载受阻，自动为您在浏览器中打开官方发布包直链..." -ForegroundColor Yellow
+        Write-Host "[WARN] Command-line download blocked; opening the official release package link in the browser..." -ForegroundColor Yellow
         Start-Process $tarUrl
 
-        Write-Host "[WAIT] 正在实时监听下载目录（下载完 tar.gz 后会自动识别并继续）..." -ForegroundColor Cyan
+        Write-Host "[WAIT] Watching the download folders (the tar.gz is picked up automatically once downloaded)..." -ForegroundColor Cyan
 
         $watchTimeoutSeconds = 300
         $startTime = [DateTime]::Now
@@ -439,7 +438,7 @@ if ($targetPkg) {
             Start-Sleep -Seconds 2
 
             if (([DateTime]::Now - $startTime).TotalSeconds -gt $watchTimeoutSeconds) {
-                Write-Host "[ERROR] 等待下载超时，操作已取消。" -ForegroundColor Red
+                Write-Host "[ERROR] Timed out waiting for the download; operation cancelled." -ForegroundColor Red
                 exit 1
             }
 
@@ -448,7 +447,7 @@ if ($targetPkg) {
                 try {
                     $stream = [System.IO.File]::Open($detected.FullName, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)
                     $stream.Dispose()
-                    Write-Host "[SUCCESS] 检测到下载完成: $($detected.FullName)" -ForegroundColor Green
+                    Write-Host "[SUCCESS] Download finished: $($detected.FullName)" -ForegroundColor Green
                     Copy-Item -Path $detected.FullName -Destination $tempTar -Force
                     break
                 } catch {}
@@ -457,32 +456,32 @@ if ($targetPkg) {
     }
 }
 
-# 校验下载到的包：sha256 与发布页一致才继续（拿不到发布页摘要时只打印本地摘要）
+# Only continue when the package sha256 matches the release page (no digest: refuse unless -AllowUnverified)
 if (-not (Test-PackageDigest -archivePath $tempTar -expectedDigest $expectedDigest)) {
     Remove-Item $tempTar -Force -ErrorAction SilentlyContinue
-    Write-Host "[ERROR] 发布包校验未通过，更新已被强制终止。未做任何文件变动。" -ForegroundColor Red
+    Write-Host "[ERROR] Package verification failed; the update was aborted. No files were changed." -ForegroundColor Red
     exit 1
 }
 
 
-# ── 6. 停服与覆盖确认（关键交互节点）───────────────────────
+# ── 6. Stop the service and confirm the overwrite───────────────────────
 Write-Host ""
-Write-Host "[CONFIRM] 发布包校验通过（sha256 见上方日志）！" -ForegroundColor Green
-Write-Host "[CONFIRM] 即将停止当前服务，清空 web/out 并覆盖更新核心文件至 $latestVer。" -ForegroundColor Yellow
-Write-Host "[CONFIRM] 更新期间 Web 管理面板服务将短暂离线。" -ForegroundColor Yellow
-$confirmProceed = Read-Host "确认继续执行更新？(Y/n)"
+Write-Host "[CONFIRM] Package verified (sha256 is in the log above)!" -ForegroundColor Green
+Write-Host "[CONFIRM] About to stop the running service, clear web/out and overwrite the core files with $latestVer." -ForegroundColor Yellow
+Write-Host "[CONFIRM] The web panel service will be briefly offline during the update." -ForegroundColor Yellow
+$confirmProceed = Read-Host "Continue with the update? (Y/n)"
 if ($confirmProceed -eq 'n' -or $confirmProceed -eq 'N') {
     Remove-Item $tempTar -Force -ErrorAction SilentlyContinue
-    Write-Host "[INFO] 用户已取消更新操作。" -ForegroundColor DarkGray
+    Write-Host "[INFO] Update cancelled." -ForegroundColor DarkGray
     exit 0
 }
 
-# ── 7. 停止运行中服务 ───────────────────────────────────
-Write-Host "[INFO] 正在安全停止当前服务进程..." -ForegroundColor Yellow
+# ── 7. Stop the running service ───────────────────────────────────
+Write-Host "[INFO] Stopping the running service processes safely..." -ForegroundColor Yellow
 $stopScript = Join-Path $scriptDir 'stop.ps1'
 if (Test-Path $stopScript) { & $stopScript }
 
-# ── 8. 备份本地 Windows 适配脚本（它们在 windows\ 下，按 $scriptDir 找）──
+# ── 8. Back up the local Windows scripts (in windows\, found via $scriptDir)──
 $backupDir = Join-Path $root '.tools\scripts_backup'
 New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
 $scriptsToProtect = @('start.ps1', 'stop.ps1', 'service-tools.ps1', 'start.cmd', 'stop.cmd', 'update.cmd', 'update.ps1')
@@ -491,14 +490,14 @@ foreach ($s in $scriptsToProtect) {
     if (Test-Path $src) { Copy-Item $src (Join-Path $backupDir $s) -Force }
 }
 
-# ── 9. 安全解压到 staging，校验后再替换（失败不动现有文件）─────────
-Write-Host "[INFO] 正在安全解压并校验发布包..." -ForegroundColor Cyan
+# ── 9. Extract to staging and verify before replacing (existing files stay untouched on failure)─────────
+Write-Host "[INFO] Extracting and verifying the release package safely..." -ForegroundColor Cyan
 
-# Python 解释器：预置运行时（.runtime\python）优先，uv 虚拟环境（.venv）兜底
+# Python interpreter: bundled runtime (.runtime\python) first, uv venv (.venv) as fallback
 . (Join-Path $scriptDir 'python-env.ps1')
 $pyExe = Get-WbPython -Root $root
 if (-not $pyExe) {
-    Write-Host '[ERROR] 未找到可用的 Python 环境（.runtime\python 或 .venv），无法解压更新包；本次更新已中止。' -ForegroundColor Red
+    Write-Host '[ERROR] No usable Python environment found (.runtime\python or .venv); cannot extract the update package. Update aborted.' -ForegroundColor Red
     exit 1
 }
 
@@ -507,11 +506,10 @@ New-Item -ItemType Directory -Path $stage -Force | Out-Null
 $extractScript = Join-Path $root '.tools\extract_release.py'
 New-Item -ItemType Directory -Path (Join-Path $root '.tools') -Force | Out-Null
 
-# 解压器只做一件事：把**白名单内**的成员写到 staging。
-# 安全要点（缺一不可）：
-#   · 拒绝 .. / 绝对路径 / 盘符 —— 以前的字符串前缀判断会被 `server/../.env` 绕过；
-#   · 拒绝符号链接/硬链接/设备节点 —— 它们能把写入引到安装目录之外；
-#   · 解析后再次确认落在 staging 之内（双保险）。
+# The extractor only writes **whitelisted** members to staging. Security rules, all required:
+#   - reject .. / absolute paths / drive letters: the old string-prefix check was bypassed by `server/../.env`;
+#   - reject symlinks / hard links / device nodes: they could redirect writes outside the install dir;
+#   - resolve the target and confirm it is still inside staging.
 $pyContent = @'
 import tarfile, sys, os
 from pathlib import Path
@@ -531,7 +529,7 @@ def fail(message):
     raise SystemExit(2)
 
 ALLOWED_PREFIX = ("web/out/", "server/", "deploy/", "docs/")
-ALLOWED_FILE = (".version", "CHANGELOG.md", "README.md", "README.en.md")
+ALLOWED_FILE = (".version", "CHANGELOG.md", "README.md", "README.zh.md")
 
 with tarfile.open(archive_path, "r:gz") as tf:
     for member in tf.getmembers():
@@ -584,21 +582,21 @@ function Fail-Update([string]$message) {
     Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
     Restore-Scripts
     Write-Host "[ERROR] $message" -ForegroundColor Red
-    Write-Host "[ERROR] 本次更新已中止，现有文件未做替换。" -ForegroundColor Red
+    Write-Host "[ERROR] Update aborted; no existing files were replaced." -ForegroundColor Red
     exit 1
 }
 
 if ($extractExit -ne 0) {
-    Fail-Update "解压失败（退出码 $extractExit）—— 包可能损坏或被篡改"
+    Fail-Update "Extraction failed (exit code $extractExit): the package may be corrupt or tampered with"
 }
-# 必需产物校验：缺了任何一个都说明包不完整，绝不能进入替换阶段
+# A missing required artifact means an incomplete package: never reach the replace phase
 foreach ($need in @('server\main.py', 'web\out\index.html')) {
     if (-not (Test-Path (Join-Path $stage $need))) {
-        Fail-Update "发布包缺少 $need，拒绝替换"
+        Fail-Update "Release package is missing $need; refusing to replace"
     }
 }
 
-# 目录替换：先改名为 .old，再把新目录换上去；失败就把旧的换回来。
+# Swap directories: rename the old one to .old, move the new one in, put the old one back on failure
 function Replace-Dir([string]$incoming, [string]$target) {
     $old = "$target.old"
     if (Test-Path $old) { Remove-Item $old -Recurse -Force -ErrorAction SilentlyContinue }
@@ -613,18 +611,19 @@ function Replace-Dir([string]$incoming, [string]$target) {
     if (Test-Path $old) { Remove-Item $old -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
-Write-Host "[INFO] 正在替换 server/ 与 web/out/..." -ForegroundColor Cyan
+Write-Host "[INFO] Replacing server/ and web/out/..." -ForegroundColor Cyan
 try {
     Replace-Dir (Join-Path $stage 'server') (Join-Path $root 'server')
     if (Test-Path (Join-Path $stage 'web\out')) {
         Replace-Dir (Join-Path $stage 'web\out') (Join-Path $root 'web\out')
     }
 } catch {
-    Fail-Update "替换文件失败：$($_.Exception.Message)"
+    Fail-Update "File replacement failed: $($_.Exception.Message)"
 }
 
-# 其余白名单项按整体覆盖（deploy/docs 是脚本与文档；失败不影响服务启动）
-foreach ($item in @('deploy', 'docs', 'CHANGELOG.md', 'README.md', 'README.en.md')) {
+# Overwrite the other whitelisted items wholesale (deploy/docs are scripts and docs; a failure
+# here does not block startup)
+foreach ($item in @('deploy', 'docs', 'CHANGELOG.md', 'README.md', 'README.zh.md')) {
     $src = Join-Path $stage $item
     if (-not (Test-Path $src)) { continue }
     $dst = Join-Path $root $item
@@ -633,14 +632,14 @@ foreach ($item in @('deploy', 'docs', 'CHANGELOG.md', 'README.md', 'README.en.md
 }
 Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
 
-# .version 只在全部替换成功后写（以前失败也写，导致「代码是旧的、版本号是新的」）
+# .version is written only after every replacement succeeded (writing it earlier left new version
+# numbers on old code)
 [System.IO.File]::WriteAllText((Join-Path $root '.version'), $latestVer, (New-Object System.Text.UTF8Encoding($false)))
 
-# 彻底清理临时安装包，绝不遗留磁盘垃圾
 Remove-Item $tempTar -Force -ErrorAction SilentlyContinue
-Write-Host "[INFO] 临时安装包已自动彻底清理删除。" -ForegroundColor DarkGray
+Write-Host "[INFO] Temporary package removed." -ForegroundColor DarkGray
 
-# 还原 Windows 脚本与带空格路径引号修复
+# Restore the Windows scripts and re-quote paths with spaces in the upstream .cmd files
 foreach ($s in $scriptsToProtect) {
     $bak = Join-Path $backupDir $s
     if (Test-Path $bak) { Copy-Item $bak (Join-Path $scriptDir $s) -Force }
@@ -659,8 +658,8 @@ foreach ($ucmd in $upstreamCmds) {
     }
 }
 
-# ── 10. 同步 Python 运行环境依赖 ────────────────────────
-Write-Host "[INFO] 正在同步 Python 依赖库..." -ForegroundColor Cyan
+# ── 10. Sync Python dependencies ────────────────────────
+Write-Host "[INFO] Syncing Python dependencies..." -ForegroundColor Cyan
 $uvExe = Join-Path $root '.tools\uv\uv.exe'
 $reqFile = Join-Path $root 'server\requirements.txt'
 
@@ -670,13 +669,13 @@ if ((Test-Path $reqFile) -and $pyExe) {
 }
 
 Write-Host "==================================================" -ForegroundColor Green
-Write-Host " [SUCCESS] WorkBuddy Manager 已成功安全更新至 $latestVer " -ForegroundColor Green
+Write-Host " [SUCCESS] WorkBuddy Manager updated to $latestVer " -ForegroundColor Green
 Write-Host "==================================================" -ForegroundColor Green
-Write-Host "[INFO] 个人配置（.env、账号授权、数据库历史）完好无损。" -ForegroundColor White
+Write-Host "[INFO] Personal configuration (.env, account authorization, database history) is intact." -ForegroundColor White
 
-$startNow = Read-Host "是否立即启动服务？(Y/n)"
+$startNow = Read-Host "Start the service now? (Y/n)"
 if ($startNow -ne 'n' -and $startNow -ne 'N') {
-    Write-Host "[INFO] 正在启动服务..." -ForegroundColor Cyan
+    Write-Host "[INFO] Starting the service..." -ForegroundColor Cyan
     $startCmd = Join-Path $scriptDir 'start.cmd'
     Start-Process -FilePath "cmd.exe" -ArgumentList "/c", "`"$startCmd`""
 }

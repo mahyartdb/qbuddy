@@ -4,8 +4,8 @@ using System.Windows.Forms;
 
 namespace WorkBuddyLauncher
 {
-    /// JDK 式安装向导骨架：顶部渐变横幅 + 白色内容区 + 底部「上一步/下一步/取消」导航条。
-    /// 页面由子类以 Panel 形式挂进内容区，用 ShowPage 切换。
+    /// JDK-style wizard frame: gradient banner on top, white content area, and a Back/Next/Cancel
+    /// bar at the bottom. Subclasses add Panel pages to the content area and switch them with ShowPage.
     internal abstract class WizardForm : Form
     {
         private readonly Panel _content = new Panel();
@@ -48,17 +48,17 @@ namespace WorkBuddyLauncher
             };
             Controls.Add(_footer);
 
-            BackButton.Text = "< 上一步(&B)";
+            BackButton.Text = "< Back(&B)";
             BackButton.SetBounds(250, 10, 88, 27);
             BackButton.Click += delegate { OnBack(); };
             _footer.Controls.Add(BackButton);
 
-            NextButton.Text = "下一步(&N) >";
+            NextButton.Text = "Next(&N) >";
             NextButton.SetBounds(346, 10, 88, 27);
             NextButton.Click += delegate { OnNext(); };
             _footer.Controls.Add(NextButton);
 
-            BtnCancel.Text = "取消";
+            BtnCancel.Text = "Cancel";
             BtnCancel.SetBounds(442, 10, 56, 27);
             BtnCancel.Click += delegate { OnCancel(); };
             _footer.Controls.Add(BtnCancel);
@@ -70,14 +70,13 @@ namespace WorkBuddyLauncher
             CancelButton = BtnCancel;
         }
 
-        /// 取消：Application.Run 模式下设置 DialogResult 不会自动关窗，必须显式 Close。
+        /// Cancel: setting DialogResult does not close the window under Application.Run; Close() is required.
         protected virtual void OnCancel()
         {
             DialogResult = DialogResult.Cancel;
             Close();
         }
 
-        /// 新建一个挂进内容区的页面（大小随内容区，初始隐藏）。
         protected Panel MakePage()
         {
             var page = new Panel();
@@ -89,7 +88,6 @@ namespace WorkBuddyLauncher
             return page;
         }
 
-        /// 切换显示某个页面。
         protected void ShowPage(Control page)
         {
             foreach (Control child in _content.Controls)
@@ -98,7 +96,6 @@ namespace WorkBuddyLauncher
             }
         }
 
-        /// 页内标题文字（向导各页的左上小标题）。
         protected Label MakePageTitle(Control page, string text, int y)
         {
             var label = new Label();
@@ -109,7 +106,6 @@ namespace WorkBuddyLauncher
             return label;
         }
 
-        /// 页内正文文字。
         protected Label MakePageText(Control page, string text, int y, int height)
         {
             var label = new Label();

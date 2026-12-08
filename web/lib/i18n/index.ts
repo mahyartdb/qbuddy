@@ -7,7 +7,7 @@
  * 组件里用 useT()（components 侧），非组件环境（lib/format.ts 这类纯函数）
  * 用这里的 t() —— 它读模块级的“当前语言”，由 I18nProvider 在渲染期同步。
  */
-import {DEFAULT_LOCALE, type Locale} from './config';
+import {SOURCE_LOCALE, type Locale} from './config';
 import zhCN from './locales/zh-CN.json';
 import zhTW from './locales/zh-TW.json';
 import en from './locales/en.json';
@@ -50,7 +50,7 @@ const DICTS: Record<Locale, Dict> = {
 
 export type TParams = Record<string, string | number>;
 
-let activeLocale: Locale = DEFAULT_LOCALE;
+let activeLocale: Locale = SOURCE_LOCALE;
 
 /** 供 I18nProvider 在渲染期调用，让非 Hook 的 t() 与界面语言保持一致。 */
 export function setActiveLocale(locale: Locale): void {
@@ -100,7 +100,7 @@ function interpolate(text: string, params?: TParams): string {
  * 漏翻时界面显示的是键名（如 accounts.title），一眼能看出问题所在。
  */
 export function translate(locale: Locale, key: string, params?: TParams): string {
-  const raw = lookup(DICTS[locale], key) ?? lookup(DICTS[DEFAULT_LOCALE], key);
+  const raw = lookup(DICTS[locale], key) ?? lookup(DICTS[SOURCE_LOCALE], key);
   if (raw === undefined) return key;
   const text = typeof raw === 'string' ? raw : pluralOf(raw, locale, numParam(params));
   return interpolate(text, params);

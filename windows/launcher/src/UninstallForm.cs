@@ -7,7 +7,7 @@ using System.Windows.Forms;
 
 namespace WorkBuddyLauncher
 {
-    /// 卸载向导：确认 → 清理进度 → 完成。清理逻辑含停服、快捷方式/注册表删除与自删除。
+    /// Uninstall wizard: confirm, removal progress, done. Cleanup stops the service, removes shortcuts and registry entries, and deletes this exe after the window closes.
     internal sealed class UninstallForm : WizardForm
     {
         private readonly string _installDir;
@@ -29,7 +29,7 @@ namespace WorkBuddyLauncher
         private bool _keepData;
 
         public UninstallForm()
-            : base("卸载 " + LauncherPaths.AppName, "WorkBuddy Manager 卸载向导")
+            : base("Uninstall " + LauncherPaths.AppName, "WorkBuddy Manager Uninstall Wizard")
         {
             _installDir = Path.GetDirectoryName(Application.ExecutablePath);
 
@@ -47,8 +47,8 @@ namespace WorkBuddyLauncher
 
         private void BuildConfirmPage()
         {
-            MakePageTitle(_pageConfirm, "卸载 " + LauncherPaths.AppName, 32);
-            MakePageText(_pageConfirm, "将从以下目录删除程序文件：", 78, 22);
+            MakePageTitle(_pageConfirm, "Uninstall " + LauncherPaths.AppName, 32);
+            MakePageText(_pageConfirm, "Program files will be removed from this folder:", 78, 22);
 
             _lblDir = new Label();
             _lblDir.Text = _installDir;
@@ -58,19 +58,19 @@ namespace WorkBuddyLauncher
             _pageConfirm.Controls.Add(_lblDir);
 
             _chkKeepData = new CheckBox();
-            _chkKeepData.Text = "保留数据（账号、配置、日志）";
+            _chkKeepData.Text = "Keep data (accounts, settings, logs)";
             _chkKeepData.SetBounds(28, 148, 320, 24);
             _pageConfirm.Controls.Add(_chkKeepData);
 
             MakePageText(_pageConfirm,
-                "取消勾选将删除全部文件与数据，此操作不可撤销。",
+                "Clear the box to delete all files and data as well; this cannot be undone.",
                 182, 22).ForeColor = SystemColors.GrayText;
         }
 
         private void BuildProgressPage()
         {
-            MakePageTitle(_pageProgress, "正在卸载 " + LauncherPaths.AppName, 28);
-            MakePageText(_pageProgress, "正在清理文件，请稍候…", 66, 24);
+            MakePageTitle(_pageProgress, "Uninstalling " + LauncherPaths.AppName, 28);
+            MakePageText(_pageProgress, "Removing files, please wait…", 66, 24);
 
             _progress = new ProgressBar();
             _progress.SetBounds(28, 116, ContentWidth - 56, 22);
@@ -82,7 +82,7 @@ namespace WorkBuddyLauncher
 
         private void BuildDonePage()
         {
-            MakePageTitle(_pageDone, "卸载完成", 36);
+            MakePageTitle(_pageDone, "Uninstall Complete", 36);
             _lblDone = MakePageText(_pageDone, string.Empty, 84, 120);
         }
 
@@ -91,10 +91,10 @@ namespace WorkBuddyLauncher
             BackButton.Visible = false;
             NextButton.Visible = _pageIndex != 1;
             BtnCancel.Visible = _pageIndex != 1;
-            NextButton.Text = _pageIndex == 0 ? "卸载(&U)" : "完成(&F)";
+            NextButton.Text = _pageIndex == 0 ? "Uninstall(&U)" : "Finish(&F)";
             if (_pageIndex == 1)
             {
-                NextButton.Visible = false; // 清理中不可操作
+                NextButton.Visible = false; // No input while cleaning up
             }
         }
 
@@ -122,22 +122,22 @@ namespace WorkBuddyLauncher
             if (!LauncherPaths.LooksInstalled(_installDir))
             {
                 MessageBox.Show(this,
-                    "未在安装目录内检测到 WorkBuddy Manager。\n请在开始菜单或安装目录里运行「卸载 WorkBuddy Manager」。",
-                    "卸载", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "WorkBuddy Manager was not found in this install directory.\nRun Uninstall WorkBuddy Manager from the Start Menu or the install directory.",
+                    "Uninstall", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
-            string message = "确定要卸载 " + LauncherPaths.AppName + " 吗？";
+            string message = "Uninstall " + LauncherPaths.AppName + "?";
             message += _chkKeepData.Checked
-                ? "\n\n数据文件（账号、配置、日志）将被保留在安装目录。"
-                : "\n\n所有文件与数据都将被删除，此操作不可撤销。";
-            if (MessageBox.Show(this, message, "卸载", MessageBoxButtons.YesNo, MessageBoxIcon.Warning)
+                ? "\n\nData files (accounts, settings, logs) will be kept in the install directory."
+                : "\n\nAll files and data will be deleted. This cannot be undone.";
+            if (MessageBox.Show(this, message, "Uninstall", MessageBoxButtons.YesNo, MessageBoxIcon.Warning)
                 != DialogResult.Yes)
             {
-                PayloadInstaller.Diag("用户在确认框选择否");
+                PayloadInstaller.Diag("user declined the confirmation");
                 return;
             }
-            PayloadInstaller.Diag("确认通过 keepData=" + _chkKeepData.Checked);
+            PayloadInstaller.Diag("confirmed keepData=" + _chkKeepData.Checked);
 
             _keepData = _chkKeepData.Checked;
             _pageIndex = 1;
@@ -149,12 +149,12 @@ namespace WorkBuddyLauncher
                 {
                     if (task.IsFaulted)
                     {
-                        MessageBox.Show(this, "卸载未完成：" + task.Exception.GetBaseException().Message,
-                            "卸载", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        _lblStatus.Text = "卸载未完成，可关闭窗口后重试。";
+                        MessageBox.Show(this, "Uninstall did not finish: " + task.Exception.GetBaseException().Message,
+                            "Uninstall", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        _lblStatus.Text = "Uninstall did not finish. Close this window and try again.";
                         _pageIndex = 2;
                         ShowPage(_pageDone);
-                        _lblDone.Text = "卸载未完成：" + task.Exception.GetBaseException().Message;
+                        _lblDone.Text = "Uninstall did not finish: " + task.Exception.GetBaseException().Message;
                         UpdateNav();
                         return;
                     }
@@ -167,50 +167,50 @@ namespace WorkBuddyLauncher
 
         private void ShowDoneSummary()
         {
-            string done = LauncherPaths.AppName + " 已卸载。";
-            if (_keepData) { done += "\n\n保留的数据文件位于：\n" + _installDir; }
+            string done = LauncherPaths.AppName + " has been uninstalled.";
+            if (_keepData) { done += "\n\nKept data files are in:\n" + _installDir; }
             if (_failedFiles > 0)
             {
-                done += "\n\n有 " + _failedFiles + " 个文件未能删除（可能被占用），可在重启后手动删除该目录。";
+                done += "\n\n" + _failedFiles + " file(s) could not be deleted (possibly in use). Restart, then delete this folder manually.";
             }
             if (_keptFiles > 0)
             {
-                done += "\n\n目录里还有 " + _keptFiles + " 个**不是本程序**的文件，已原样保留（不会被删）：";
+                done += "\n\nThe folder also holds " + _keptFiles + " file(s) that belong to **other programs**; they were left untouched:";
                 foreach (string sample in _keptSamples) { done += "\n  · " + sample; }
-                if (_keptFiles > _keptSamples.Length) { done += "\n  · …等"; }
+                if (_keptFiles > _keptSamples.Length) { done += "\n  · …and more"; }
             }
             _lblDone.Text = done;
         }
 
-        /// 在后台线程执行清理（自删除除外：它必须在窗口关闭后最后执行）。
+        /// Runs the cleanup on a background thread (except self-removal, which must run last, after the window closes).
         private void DoUninstall()
         {
-            Report("正在关闭启动器窗口…");
+            Report("Closing the launcher window…");
             Maintenance.CloseRunningLauncher();
 
-            Report("正在停止运行中的服务…");
+            Report("Stopping running services…");
             Maintenance.StopServices(_installDir);
 
-            Report("正在删除快捷方式与注册表…");
+            Report("Removing shortcuts and registry entries…");
             Maintenance.RemoveShortcutsAndRegistry();
-            // 开机自启写在 HKCU Run（不在安装清单里），卸载时要单独清；只删
-            // 指向本安装目录的值，避免误删同一用户另一份安装的启动项。
+            // Autostart lives in HKCU Run, outside the install manifest, so uninstall clears it separately. Only the
+            // value pointing into this install directory is removed, so another installation of the same user keeps its entry.
             Autostart.DisableIfOwned(_installDir);
 
             _totalFiles = Maintenance.CountFiles(_installDir);
             _progress.Maximum = Math.Max(_totalFiles, 1);
-            Report("正在删除项目文件（共 " + _totalFiles + " 个）…");
+            Report("Deleting project files (" + _totalFiles + " in total)…");
             Maintenance.DeletionReport report = Maintenance.DeleteProgramFiles(_installDir, _keepData,
                 Application.ExecutablePath,
                 delegate(int done, int total, string name)
                 {
                     _progress.Maximum = Math.Max(total, 1);
                     _progress.Value = Math.Min(done, Math.Max(total, 1));
-                    _lblStatus.Text = "正在删除项目文件（已删除 " + done + "/" + Math.Max(total, 1) + " 个）…";
+                    _lblStatus.Text = "Deleting project files (" + done + " of " + Math.Max(total, 1) + ")…";
                 });
             if (report.Refused != null)
             {
-                // 不是本程序的安装目录：什么都没删，如实说清（issue #178 的护栏）
+                // Not this program\'s install directory: nothing was deleted, so say exactly that (the issue #178 guard)
                 throw new InvalidOperationException(report.Refused);
             }
             _failedFiles = report.Failed;
@@ -218,7 +218,7 @@ namespace WorkBuddyLauncher
             _keptSamples = report.KeptSamples.ToArray();
         }
 
-        /// 自删除：把自身改名（运行中的 exe 不能直接删），交给 cmd 在进程退出后清理。
+        /// Self-removal: renames this exe (a running exe cannot be deleted) and has cmd delete it once the process exits.
         private void ScheduleSelfRemovalAndExit()
         {
             string self = Application.ExecutablePath;
@@ -233,9 +233,9 @@ namespace WorkBuddyLauncher
 
             try
             {
-                // 循环重试等本进程真正退出后再删（ping 仅作间隔，最多约 2 分钟）：
-                // 一次性 del 会因进程退出慢于 1 秒而落空，留下 .old 残留；
-                // 目录非空时 rmdir 自动失败，保留数据模式下不会误删。
+                // Retry in a loop until this process has really exited before deleting (ping is only a pause, about 2 minutes at most).
+                // A single del misses when the process takes more than 1 second to exit and leaves the .old file behind.
+                // rmdir fails on its own when the directory is not empty, so keep-data mode never removes it by mistake.
                 string arguments = "/c for /l %i in (1,1,60) do @(del /f /q \"" + renamed + "\" 2>nul& if not exist \"" + renamed + "\" (rmdir \"" + _installDir + "\" 2>nul& exit)& ping -n 2 127.0.0.1 >nul)";
                 var psi = new ProcessStartInfo("cmd.exe", arguments);
                 psi.UseShellExecute = false;

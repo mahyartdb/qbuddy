@@ -141,7 +141,7 @@ class NativeUpstreamRuntimeTest(unittest.IsolatedAsyncioTestCase):
         # 链路随文档重构调整过一次：Windows 原生那一节从 README 搬进了部署指南
         # （README 精简成落地页，只留入口），所以现在检查的是整条链路：
         #   README → deploy/README.md → deploy/windows-native/
-        for doc in ('README.md', 'README.en.md'):
+        for doc in ('README.md', 'README.zh.md'):
             with self.subTest(doc=doc):
                 text = (root / doc).read_text(encoding='utf-8')
                 self.assertIn('deploy/README.md', text,

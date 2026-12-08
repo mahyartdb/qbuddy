@@ -191,7 +191,7 @@ class WindowsUpdaterIntegrityTest(unittest.TestCase):
         src = self._src()
         body = src.split('function Test-PackageDigest', 1)[1].split('\n# ──', 1)[0]
         self.assertIn('return $false', body, '摘要不符的分支没有报失败')
-        self.assertIn('已拒绝安装', body, '摘要不符时没有给出明确拒绝语')
+        self.assertIn('installation refused', body, '摘要不符时没有给出明确拒绝语')
         call = [l.strip() for l in src.splitlines() if 'Test-PackageDigest -archivePath' in l]
         self.assertTrue(call, '没有任何地方调用摘要校验')
         self.assertTrue(any(l.startswith('if (-not (Test-PackageDigest') for l in call),
@@ -221,7 +221,7 @@ class WindowsUpdaterIntegrityTest(unittest.TestCase):
     def test_confirm_before_destructive_phase(self) -> None:
         """停服务 / 清 web/out / 覆盖文件之前必须有一次确认。"""
         src = self._src()
-        self.assertRegex(src, r'Read-Host\s+"[^"]*确认', '更新前没有确认提示')
+        self.assertRegex(src, r'Read-Host\s+"Continue with the update', '更新前没有确认提示')
         # 且确认必须在「停服务」之前
         self.assertLess(src.index('Read-Host'), src.index('stop.ps1'),
                         '确认排在了停服务之后 —— 用户点「不要」时服务已经被停了')
@@ -415,12 +415,12 @@ class WindowsLauncherUpdateTest(unittest.TestCase):
         self.assertIn('VerifySha256', src)
         self.assertIn('.sha256', src)
         # 校验失败必须中止，且提示里要说明「未运行安装程序」
-        self.assertIn('未运行安装程序', src)
+        self.assertIn('was not run', src)
 
     def test_user_confirms_before_download(self) -> None:
         src = self._src()
         self.assertIn('MessageBoxButtons.YesNo', src)
-        self.assertIn('是否下载并安装', src)
+        self.assertIn('Download and install it?', src)
 
     def test_honors_update_proxy(self) -> None:
         """国内网络访问 GitHub 时复用服务器的 WB_UPDATE_PROXY 约定。"""
@@ -429,7 +429,7 @@ class WindowsLauncherUpdateTest(unittest.TestCase):
     def test_update_entry_points_exist(self) -> None:
         src = self._src()
         self.assertIn('OnCheckUpdate', src)
-        self.assertIn('检查更新', src)
+        self.assertIn('Check for Updates', src)
 
 
 class WindowsConsoleEncodingTest(unittest.TestCase):

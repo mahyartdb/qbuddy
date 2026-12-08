@@ -132,7 +132,7 @@ jobs:
             esac
           done
           # docs-pack:end
-          cp .env.example README.md README.en.md CHANGELOG.md LICENSE "$STAGE/"
+          cp .env.example README.md README.zh.md CHANGELOG.md LICENSE "$STAGE/"
           # 容器部署资产一并打包：用户下载发布包后可直接 docker compose up，
           # 不必再回仓库取这些文件（实测漏打包过，Docker 用户拿不到）
           # docker-compose.full.yml = 管理端 + 上游各一个容器（都用镜像），

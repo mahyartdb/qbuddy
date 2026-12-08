@@ -1,24 +1,27 @@
-﻿# WorkBuddy Manager —— Windows 安装包构建脚本
+﻿# WorkBuddy Manager - Windows installer build script
 #
-# 从源码构建单文件安装器 WorkBuddyManagerSetup.exe（内嵌可运行的项目、
-# 预置 Python 运行时与上游网关二进制，目标机零环境要求）。
+# Builds the single-file installer WorkBuddyManagerSetup.exe from source (embeds a runnable project,
+# a bundled Python runtime and the upstream gateway binary; the target needs nothing preinstalled).
 #
-# 第三方来源与发布注意事项：
-# - Python 默认取 Astral 的 python-build-standalone：CPython 3.11、Windows x64
-#   MSVC、install_only_stripped；优先解析最新匹配发行包，失败回退到固定的
-#   3.11.17+20261009。实际构建 URL 会在构建日志中打印，LICENSE.txt 必须随运行时保留。
-# - 上游网关从固定 Release 载体下载源码包，再用 Go 在本机编译 ./cmd/server；不下载
-#   上游预编译 wb2api.exe，upstream/LICENSE 随 payload 分发。
-# - 生成的安装器没有 Authenticode 代码签名，Windows SmartScreen 可能显示警告。
-# - 安装器本身不自动更新；新版本需要重新取得/构建安装器并覆盖安装，个人数据由安装器保留。
+# Third-party sources and release notes:
+# - Python comes from Astral's python-build-standalone by default: CPython 3.11, Windows x64
+#   MSVC, install_only_stripped; the newest matching asset is resolved first, with the pinned
+#   3.11.17+20261009 as the fallback. The actual build URL is printed in the build log, and
+#   LICENSE.txt must ship with the runtime.
+# - The upstream gateway source tarball is downloaded from a fixed Release asset and compiled
+#   locally with Go from ./cmd/server; no upstream prebuilt wb2api.exe is downloaded, and
+#   upstream/LICENSE ships in the payload.
+# - The installer has no Authenticode signature, so Windows SmartScreen may warn.
+# - The installer does not update itself; a new version needs a new installer and an overwrite
+#   install, which keeps personal data.
 #
-# 用法（在仓库根目录）：
+# Usage (from the repository root):=17 # Options:
 #   powershell -ExecutionPolicy Bypass -File windows\launcher\build.ps1
-# 可选参数：
-#   -SkipUpstream  不打包上游网关（跳过源码下载与 wb2api.exe 编译）
-#   -SkipRuntime   不预置 Python 运行时（改内嵌 uv.exe，首次启动联网准备）
-#   -RefreshRuntime 忽略项目缓存，重新下载/准备 Python 运行时
-#   -ForceWeb      强制重新构建前端产物
+# Options:
+#   -SkipUpstream  do not bundle the upstream gateway (skip the source download and wb2api.exe build)
+#   -SkipRuntime   do not bundle a Python runtime (embed uv.exe instead; first start prepares it online)
+#   -RefreshRuntime ignore the project cache and download/prepare the Python runtime again
+#   -ForceWeb      force a frontend rebuild
 param(
     [switch]$SkipUpstream,
     [switch]$SkipRuntime,
@@ -27,7 +30,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-# 脚本住在 windows\launcher\，仓库根是它的上两级
+# The script lives in windows\launcher\; the repository root is two levels up
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoRoot = Split-Path -Parent (Split-Path -Parent $scriptDir)
 $distDir = Join-Path $scriptDir 'dist'
@@ -45,7 +48,7 @@ $RuntimeBuildRecipeVersion = '3'
 $UpstreamSrcUrl = 'https://github.com/ithtelab/workbuddy-manager/releases/download/upstream-src/workbuddy2api-src.tar.gz'
 $UvUrl = 'https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip'
 $GoToolchainUrl = 'https://go.dev/dl/go1.27.0.windows-amd64.zip'
-# 显式用 Windows 自带 bsdtar：PATH 里的 GNU tar 会把 C:\ 路径当作「远程主机:路径」
+# Use the Windows built-in bsdtar: a GNU tar on PATH treats C:\ paths as "remote host:path"
 $TarExe = Join-Path $env:WINDIR 'System32\tar.exe'
 
 function Write-Step($message) { Write-Host ('[BUILD] ' + $message) -ForegroundColor Cyan }
@@ -53,16 +56,16 @@ function Write-Warn2($message) { Write-Host ('[WARN]  ' + $message) -ForegroundC
 
 function Invoke-Curl($url, $outPath) {
     & curl.exe -sL --fail --connect-timeout 20 -o $outPath $url
-    if ($LASTEXITCODE -ne 0) { throw ('下载失败：' + $url) }
+    if ($LASTEXITCODE -ne 0) { throw ('Download failed: ' + $url) }
 }
 
-# robocopy 的退出码 0-7 都属于成功（1 表示复制了文件），8 起才是错误
+# robocopy exit codes 0-7 are success (1 = files copied); errors start at 8
 function Copy-Tree($source, $destination, $excludeDirs = @(), $excludeFiles = @()) {
     $rcArgs = @($source, $destination, '/E', '/NFL', '/NDL', '/NJH', '/NJS', '/NP')
     foreach ($d in $excludeDirs) { $rcArgs += @('/XD', $d) }
     foreach ($f in $excludeFiles) { $rcArgs += @('/XF', $f) }
     & robocopy @rcArgs | Out-Null
-    if ($LASTEXITCODE -ge 8) { throw ('robocopy 失败（' + $source + ' → ' + $destination + '，退出码 ' + $LASTEXITCODE + '）') }
+    if ($LASTEXITCODE -ge 8) { throw ('robocopy failed (' + $source + ' -> ' + $destination + ', exit code ' + $LASTEXITCODE + ')') }
 }
 
 function Get-FileSha256($path) {
@@ -70,7 +73,7 @@ function Get-FileSha256($path) {
     return (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
-# 对构建输入目录做稳定指纹：路径 + 文件 SHA256；排除生成物与运行期数据。
+# Stable fingerprint of a build input tree: path + file SHA256; skips generated files and runtime data.
 function Get-TreeHash($rootPath, $excludeRegex = @()) {
     if (-not (Test-Path -LiteralPath $rootPath -PathType Container)) { return '' }
     $rootFull = (Resolve-Path -LiteralPath $rootPath).Path.TrimEnd('\', '/')
@@ -119,18 +122,18 @@ function Write-CacheMeta($path, $data) {
 
 function Get-RequirementsHash {
     $requirements = Join-Path $repoRoot 'server\requirements.txt'
-    if (-not (Test-Path $requirements)) { throw ('缺少依赖清单：' + $requirements) }
+    if (-not (Test-Path $requirements)) { throw ('Requirements file missing: ' + $requirements) }
     return (Get-FileHash $requirements -Algorithm SHA256).Hash.ToLowerInvariant()
 }
 
 function Assert-PythonRuntimeLicense($pyDir) {
     $licensePath = Join-Path $pyDir 'LICENSE.txt'
     if (-not (Test-Path -LiteralPath $licensePath -PathType Leaf)) {
-        throw ('Python 运行时缺少许可证文件：' + $licensePath)
+        throw ('Python runtime is missing its license file: ' + $licensePath)
     }
 }
 
-# 命中缓存时校验依赖哈希并做关键包导入自检，避免复用不完整缓存
+# On a cache hit, verify the requirements hash and import the key packages so a broken cache is not reused
 function Find-CachedPythonRuntime($requirementsHash, $runtimeSourceUrl, $recipeVersion, $buildScriptHash) {
     if ($RefreshRuntime -or -not (Test-Path $runtimeCacheMeta) -or
         -not (Test-Path (Join-Path $runtimeCachePython 'python.exe'))) { return $null }
@@ -149,14 +152,14 @@ function Find-CachedPythonRuntime($requirementsHash, $runtimeSourceUrl, $recipeV
         $pythonExe = Join-Path $runtimeCachePython 'python.exe'
         & $pythonExe -c 'import fastapi, uvicorn' 2>$null | Out-Null
         if ($LASTEXITCODE -eq 0) { return $runtimeCachePython }
-        Write-Warn2 'Python 运行时缓存缺少关键依赖，将重新准备'
+        Write-Warn2 'Python runtime cache is missing key dependencies; preparing it again'
     } catch {
-        Write-Warn2 ('Python 运行时缓存无效，将重新准备：' + $_.Exception.Message)
+        Write-Warn2 ('Python runtime cache is invalid; preparing it again: ' + $_.Exception.Message)
     }
     return $null
 }
 
-# 成功准备后写入项目本地缓存；缓存写入失败不阻断本次构建
+# Cache the prepared runtime in the project; a cache write failure does not fail the build
 function Save-PythonRuntimeCache($pythonRoot, $requirementsHash, $sourceUrl, $recipeVersion, $buildScriptHash) {
     $cacheParent = Split-Path -Parent $runtimeCacheDir
     $tempCache = $runtimeCacheDir + '.tmp-' + [Guid]::NewGuid().ToString('N')
@@ -181,23 +184,23 @@ function Save-PythonRuntimeCache($pythonRoot, $requirementsHash, $sourceUrl, $re
         Move-Item $tempCache $runtimeCacheDir -Force | Out-Null
         return $runtimeCachePython
     } catch {
-        Write-Warn2 ('写入 Python 运行时缓存失败（本次构建继续）：' + $_.Exception.Message)
+        Write-Warn2 ('Could not write the Python runtime cache (build continues): ' + $_.Exception.Message)
         Remove-Item $tempCache -Recurse -Force -ErrorAction SilentlyContinue
         return $pythonRoot
     }
 }
 
-# 预装依赖 + 运行时瘦身（网络下载与本机复用两条路径共用）
+# Preinstall dependencies and trim the runtime (shared by the download and local-reuse paths)
 function Prepare-PythonRuntime($pyDir) {
-    Write-Step '预装 Python 依赖（server\requirements.txt）…'
+    Write-Step 'Preinstalling Python dependencies (server\requirements.txt)...'
     & (Join-Path $pyDir 'python.exe') -m pip install --no-warn-script-location `
         --disable-pip-version-check -q -r (Join-Path $repoRoot 'server\requirements.txt')
-    if ($LASTEXITCODE -ne 0) { throw 'Python 依赖预装失败' }
+    if ($LASTEXITCODE -ne 0) { throw 'Python dependency preinstall failed' }
     Trim-PythonRuntime $pyDir
     Assert-PythonRuntimeLicense $pyDir
 }
 
-# 扫描本机 uv 管理的 Python（新旧默认位置都查），返回 3.11+ 中版本最高的一个
+# Scan uv-managed Pythons on this machine (old and new default locations); return the highest 3.11+
 function Find-LocalUvPython {
     $roots = @(
         (Join-Path $env:APPDATA 'uv\python'),
@@ -219,7 +222,7 @@ function Find-LocalUvPython {
     return $best
 }
 
-# 找本机已装的 uv.exe（常见安装位置）
+# Find an installed uv.exe (common install locations)
 function Find-LocalUv {
     $cmd = Get-Command uv.exe -ErrorAction SilentlyContinue
     if ($cmd) { return $cmd.Source }
@@ -234,7 +237,7 @@ function Find-LocalUv {
 
 $buildScriptHash = Get-FileSha256 $buildScriptPath
 
-# ── 1. 前端静态产物 ─────────────────────────────────────────
+# ── 1. Frontend static build ─────────────────────────────────────────
 $webDir = Join-Path $repoRoot 'web'
 $webOutDir = Join-Path $webDir 'out'
 $webIndex = Join-Path $webOutDir 'index.html'
@@ -247,26 +250,26 @@ $webCacheValid = (Test-Path $webIndex) -and -not $ForceWeb -and $webMeta -and
     $webMeta.build_script_sha256 -eq $buildScriptHash -and
     $webMeta.recipe_version -eq $WebBuildRecipeVersion
 if (-not $webCacheValid) {
-    Write-Step '构建前端静态产物（npm ci + build:export）…'
+    Write-Step 'Building frontend static assets (npm ci + build:export)...'
     Push-Location $webDir
     try {
-        # npm ci 失败的常见原因：配置的缓存目录（node_cache）被杀软锁定/无权限（EPERM）、
-        # 实时扫描干扰 node_modules 解包（TAR_ENTRY_ERROR）——换干净临时缓存并清掉
-        # 半损坏的 node_modules 后重试一次
+        # npm ci commonly fails when antivirus locks or denies the configured cache folder (EPERM) or
+        # real-time scanning breaks the node_modules unpack (TAR_ENTRY_ERROR): retry once with a clean
+        # temp cache after removing the half-written node_modules
         & npm ci --no-audit --no-fund
         if ($LASTEXITCODE -ne 0) {
-            Write-Warn2 'npm ci 失败（缓存目录可能被占用或杀软锁定），改用临时缓存重试…'
+            Write-Warn2 'npm ci failed (the cache folder may be busy or locked by antivirus); retrying with a temp cache...'
             if (Test-Path node_modules) {
                 Remove-Item node_modules -Recurse -Force -ErrorAction SilentlyContinue
             }
             $fallbackCache = Join-Path $env:TEMP ('wb-npm-cache-' + [Guid]::NewGuid().ToString('N'))
             & npm ci --no-audit --no-fund --cache $fallbackCache
-            if ($LASTEXITCODE -ne 0) { throw 'npm ci 失败（临时缓存重试后仍失败，请检查杀软对项目目录与 npm 缓存目录的实时扫描设置）' }
+            if ($LASTEXITCODE -ne 0) { throw 'npm ci failed again with a temp cache; check the antivirus real-time scan settings for the project and npm cache folders' }
         }
         & npm run build:export
-        if ($LASTEXITCODE -ne 0) { throw '前端构建失败' }
+        if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed' }
     } finally { Pop-Location }
-    if (-not (Test-Path $webIndex)) { throw '前端产物缺失：web\out\index.html' }
+    if (-not (Test-Path $webIndex)) { throw 'Frontend build output missing: web\out\index.html' }
     $webOutputHash = Get-TreeHash $webOutDir
     try {
         Write-CacheMeta $webCacheMeta @{
@@ -277,13 +280,13 @@ if (-not $webCacheValid) {
             cached_at = [DateTime]::UtcNow.ToString('o')
         }
     } catch {
-        Write-Warn2 ('写入前端构建缓存元数据失败（本次构建继续）：' + $_.Exception.Message)
+        Write-Warn2 ('Could not write the frontend build cache metadata (build continues): ' + $_.Exception.Message)
     }
 } else {
-    Write-Step '前端静态产物与缓存指纹一致，跳过构建'
+    Write-Step 'Frontend static build matches the cache fingerprint; skipping the build'
 }
 
-# 运行时瘦身：目标机用不到的标准库与调试符号全部去掉
+# Runtime trim: drop standard-library modules and debug symbols the target never uses
 function Trim-PythonRuntime($pyDir) {
     foreach ($name in @('test', 'idlelib', 'lib2to3', 'turtledemo', 'ensurepip')) {
         $p = Join-Path $pyDir ('Lib\' + $name)
@@ -301,7 +304,7 @@ function Trim-PythonRuntime($pyDir) {
             Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
-# python-build-standalone 的 tag 每次发版都变：优先动态解析 latest，失败退回固定版本
+# python-build-standalone tags change every release: resolve latest first, fall back to the pinned one
 function Resolve-PythonRuntimeUrl {
     $fallback = 'https://github.com/astral-sh/python-build-standalone/releases/download/20261009/cpython-3.11.17%2B20261009-x86_64-pc-windows-msvc-install_only_stripped.tar.gz'
     try {
@@ -314,7 +317,7 @@ function Resolve-PythonRuntimeUrl {
     } catch { }
     return $fallback
 }
-# 找本机已有的 Go；没有则由 Find-GoToolchain 下载便携工具链。
+# Use an existing Go on this machine; Find-GoToolchain downloads a portable toolchain when there is none
 function Find-ExistingGoToolchain {
     $go = Get-Command go.exe -ErrorAction SilentlyContinue
     if ($go) { return $go.Source }
@@ -337,22 +340,22 @@ function Get-GoToolchainFingerprint($goExe) {
     }
 }
 
-# 本机 Go 优先；没有则下载便携工具链到 .tools\go\（一次性，之后复用）
+# Local Go first; otherwise download a portable toolchain into .tools\go\ (once, then reused)
 function Find-GoToolchain {
     $existing = Find-ExistingGoToolchain
     if ($existing) { return $existing }
-    Write-Step '本机未安装 Go，下载便携工具链（约 80MB）…'
+    Write-Step 'Go is not installed; downloading a portable toolchain (about 80MB)...'
     $zip = Join-Path $env:TEMP 'wb-go-portable.zip'
     Invoke-Curl $GoToolchainUrl $zip
     New-Item -ItemType Directory (Join-Path $repoRoot '.tools') -Force | Out-Null
     Expand-Archive $zip (Join-Path $repoRoot '.tools') -Force
     Remove-Item $zip -Force
     $portable = Join-Path $repoRoot '.tools\go\bin\go.exe'
-    if (-not (Test-Path $portable)) { throw '便携 Go 解压失败' }
+    if (-not (Test-Path $portable)) { throw 'Portable Go extraction failed' }
     return $portable
 }
 
-# ── 2. 上游源码与 wb2api.exe ────────────────────────────────
+# ── 2. Upstream source and wb2api.exe ────────────────────────────────
 $upstreamDir = Join-Path $repoRoot 'upstream'
 $upstreamHashExcludeRegex = @(
     '(^|/)(\.git|__pycache__|auths|data|logs?|tmp)(/|$)',
@@ -362,19 +365,20 @@ $upstreamHashExcludeRegex = @(
 $upstreamPayloadExcludeDirs = @('.git', '__pycache__', 'auths', 'data', 'logs', 'log', 'tmp')
 $upstreamPayloadExcludeFiles = @('.env', '.env.*', 'config.json', 'users.json', '*.db', '*.db-wal', '*.db-shm', '*.log')
 if (-not $SkipUpstream) {
-    # 远端资产摘要才是「本地源码树是否最新」的依据。
+    # The remote asset digest is the only reliable "is the local source tree current" signal.
     #
-    # 只判「本地有没有 go.mod」会把旧树一直用下去：资产换了、补丁加了，而源码树哈希 /
-    # Go 版本 / 构建脚本三项缓存指纹一个都不变，于是下载与编译双双跳过，装出来的仍是
-    # 几十个补丁之前的 exe。
+    # Checking only for a local go.mod would keep a stale tree forever: the asset and its patches
+    # Go version / build script fingerprints all stay the same, so download and compile are
+    # both skipped and the exe ships dozens of patches behind.
     $tarPath = Join-Path $env:TEMP 'wb-upstream-src.tar.gz'
     $assetSha = ''
     try {
         Invoke-Curl $UpstreamSrcUrl $tarPath
         $assetSha = Get-FileSha256 $tarPath
     } catch {
-        # 离线/网络抖动：沿用本地源码树，不让构建整体失败；本地也没有树时下面会明确报错。
-        Write-Warn2 ('取不到上游源码包，沿用本地源码树：' + $_.Exception.Message)
+        # Offline or flaky network: keep the local source tree instead of failing the build; a
+        # clear error follows if there is no tree either.
+        Write-Warn2 ('Could not fetch the upstream source package; keeping the local source tree: ' + $_.Exception.Message)
         if (Test-Path -LiteralPath $tarPath) { Remove-Item -LiteralPath $tarPath -Force }
     }
     $upstreamMeta = Read-CacheMeta $upstreamCacheMeta
@@ -383,29 +387,30 @@ if (-not $SkipUpstream) {
         $needExtract = ($upstreamMeta.asset_sha256 -ne $assetSha)
     }
     if ($needExtract) {
-        if (-not $assetSha) { throw '上游源码树不存在，且源码包下载失败' }
-        Write-Step '解出上游源码树…'
+        if (-not $assetSha) { throw 'No upstream source tree and the source package download failed' }
+        Write-Step 'Extracting the upstream source tree...'
         $extractTmp = Join-Path $env:TEMP ('wb-upstream-' + [Guid]::NewGuid().ToString('N'))
         New-Item -ItemType Directory $extractTmp -Force | Out-Null
         try {
             & $TarExe -xzf $tarPath -C $extractTmp
-            if ($LASTEXITCODE -ne 0) { throw '上游源码解压失败' }
+            if ($LASTEXITCODE -ne 0) { throw 'Upstream source extraction failed' }
             New-Item -ItemType Directory $upstreamDir -Force | Out-Null
-            # 只覆盖源码：auths/ 是真实账号授权，data/ 是运行状态，config.json 含 api_key。
-            # 资产里本来就没有这些，仍显式排除，免得打包口径变了把用户数据冲掉。
+            # Source only: auths/ holds real account authorizations, data/ is runtime state and
+            # config.json holds the api_key. The asset never contains them, but exclude them
+            # explicitly so a changed asset layout cannot wipe user data.
             Copy-Tree (Join-Path $extractTmp 'workbuddy2api') $upstreamDir `
                 $upstreamPayloadExcludeDirs $upstreamPayloadExcludeFiles
         } finally {
             if (Test-Path -LiteralPath $extractTmp) { Remove-Item -LiteralPath $extractTmp -Recurse -Force }
         }
     } else {
-        Write-Step '上游源码树已与远端资产一致，跳过下载'
+        Write-Step 'Upstream source tree already matches the remote asset; skipping the download'
     }
     if (Test-Path -LiteralPath $tarPath) { Remove-Item -LiteralPath $tarPath -Force }
 
     $upstreamExe = Join-Path $upstreamDir 'wb2api.exe'
     $upstreamSourceHash = Get-TreeHash $upstreamDir $upstreamHashExcludeRegex
-    if (-not $upstreamSourceHash) { throw '上游源码指纹为空，无法判断构建输入' }
+    if (-not $upstreamSourceHash) { throw 'Upstream source fingerprint is empty; build inputs cannot be determined' }
     $goForCache = Find-ExistingGoToolchain
     $goFingerprintForCache = Get-GoToolchainFingerprint $goForCache
     $goFingerprintMatches = if (-not $goForCache) {
@@ -417,8 +422,9 @@ if (-not $SkipUpstream) {
     }
     $upstreamArtifactMatches = (Test-Path $upstreamExe) -and $upstreamMeta -and
         $upstreamMeta.artifact_sha256 -eq (Get-FileSha256 $upstreamExe)
-    # 资产摘要必须进缓存键：否则远端换了源码包、本地树却没动时，其余指纹全部命中，
-    # 编译被跳过，产物仍是旧补丁的 exe。拿不到资产（离线）时不参与判定。
+    # The asset digest must be part of the cache key: otherwise a replaced remote tarball with an
+    # unchanged local tree hits every other fingerprint, the compile is skipped and the exe stays
+    # on the old patches. Not checked when the asset could not be fetched (offline).
     $assetMatches = (-not $assetSha) -or
         ($upstreamMeta -and $upstreamMeta.asset_sha256 -eq $assetSha)
     $upstreamCacheValid = (Test-Path $upstreamExe) -and $upstreamMeta -and
@@ -430,16 +436,16 @@ if (-not $SkipUpstream) {
         $goFingerprintMatches -and $upstreamArtifactMatches
 
     if (-not $upstreamCacheValid) {
-        Write-Step '上游源码或 Go 构建资源已变化，重新编译 wb2api.exe…'
+        Write-Step 'Upstream source or Go build inputs changed; recompiling wb2api.exe...'
         $goExe = if ($goForCache) { $goForCache } else { Find-GoToolchain }
         $goFingerprint = Get-GoToolchainFingerprint $goExe
-        if (-not $goFingerprint) { throw '无法获取 Go 工具链指纹' }
+        if (-not $goFingerprint) { throw 'Could not fingerprint the Go toolchain' }
         Push-Location $upstreamDir
         try {
             & $goExe build -ldflags '-s -w' -trimpath -o wb2api.exe ./cmd/server
-            if ($LASTEXITCODE -ne 0) { throw 'wb2api.exe 编译失败' }
+            if ($LASTEXITCODE -ne 0) { throw 'wb2api.exe build failed' }
         } finally { Pop-Location }
-        if (-not (Test-Path $upstreamExe)) { throw 'wb2api.exe 编译后未生成' }
+        if (-not (Test-Path $upstreamExe)) { throw 'wb2api.exe was not produced by the build' }
         try {
             Write-CacheMeta $upstreamCacheMeta @{
                 source_sha256 = $upstreamSourceHash
@@ -453,15 +459,15 @@ if (-not $SkipUpstream) {
                 cached_at = [DateTime]::UtcNow.ToString('o')
             }
         } catch {
-            Write-Warn2 ('写入上游构建缓存元数据失败（本次构建继续）：' + $_.Exception.Message)
+            Write-Warn2 ('Could not write the upstream build cache metadata (build continues): ' + $_.Exception.Message)
         }
     } else {
-        Write-Step '上游源码、Go 工具链与 wb2api.exe 指纹一致，跳过编译'
+        Write-Step 'Upstream source, Go toolchain and wb2api.exe fingerprints match; skipping the compile'
     }
 }
 
 
-# ── 3. Python 运行时（项目缓存 → 网络预置 → 本机复用 → uv 兜底）
+# ── 3. Python runtime (project cache, then download, then local reuse, then uv fallback)
 $runtimeOk = $false
 $pyRoot = $null
 $uvExeStaged = $null
@@ -469,31 +475,31 @@ if (-not $SkipRuntime) {
     $requirementsHash = Get-RequirementsHash
     $runtimeSourceUrl = Resolve-PythonRuntimeUrl
 
-    # 同一项目重复构建时直接复用已预装依赖的运行时，不访问下载源、不重复 pip install。
-    # requirements、Python 来源或运行时瘦身配方变化都会让缓存失效。
+    # Repeat builds of the same project reuse the prepared runtime: no download, no pip install.
+    # requirements, Python source or trim recipe changes invalidate the cache.
     if (-not $RefreshRuntime) {
         $cachedRuntime = Find-CachedPythonRuntime $requirementsHash $runtimeSourceUrl $RuntimeBuildRecipeVersion $buildScriptHash
         if ($cachedRuntime) {
-            Write-Step ('复用项目 Python 运行时缓存：' + $cachedRuntime)
+            Write-Step ('Reusing the cached project Python runtime: ' + $cachedRuntime)
             $pyRoot = $cachedRuntime
             $runtimeOk = $true
         }
     }
 
     if (-not $runtimeOk) {
-        # 3a. 网络下载 python-build-standalone（标准路径，可复现）
+        # 3a. Download python-build-standalone (standard, reproducible path)
         try {
             $sourceUrl = $runtimeSourceUrl
-            Write-Step ('下载 Python 3.11 独立运行时（stripped）：' + $sourceUrl)
+            Write-Step ('Downloading the standalone Python 3.11 runtime (stripped): ' + $sourceUrl)
             $tarPath = Join-Path $env:TEMP 'wb-python-runtime.tar.gz'
             Invoke-Curl $sourceUrl $tarPath
             $pyStage = Join-Path $env:TEMP ('wb-python-' + [Guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory $pyStage -Force | Out-Null
             & $TarExe -xzf $tarPath -C $pyStage
-            if ($LASTEXITCODE -ne 0) { throw 'Python 运行时解压失败' }
+            if ($LASTEXITCODE -ne 0) { throw 'Python runtime extraction failed' }
             Remove-Item $tarPath -Force
             $pyRoot = Join-Path $pyStage 'python'
-            if (-not (Test-Path (Join-Path $pyRoot 'python.exe'))) { throw 'Python 运行时结构异常（缺少 python.exe）' }
+            if (-not (Test-Path (Join-Path $pyRoot 'python.exe'))) { throw 'Python runtime layout unexpected (python.exe missing)' }
             Prepare-PythonRuntime $pyRoot
             $pyRoot = Save-PythonRuntimeCache $pyRoot $requirementsHash $sourceUrl $RuntimeBuildRecipeVersion $buildScriptHash
             $runtimeOk = $true
@@ -503,12 +509,12 @@ if (-not $SkipRuntime) {
         }
     }
 
-    # 3b. 本机回退：复用 uv 管理的 Python（离线构建场景）
+    # 3b. Local fallback: reuse a uv-managed Python (offline builds)
     if (-not $runtimeOk) {
         try {
             $localPy = Find-LocalUvPython
             if ($localPy) {
-                Write-Step ('网络不可用，复用本机 uv 管理的 Python：' + $localPy)
+                Write-Step ('Network unavailable; reusing the uv-managed Python on this machine: ' + $localPy)
                 $pyStage = Join-Path $env:TEMP ('wb-python-' + [Guid]::NewGuid().ToString('N'))
                 New-Item -ItemType Directory $pyStage -Force | Out-Null
                 Copy-Tree $localPy (Join-Path $pyStage 'python')
@@ -524,17 +530,17 @@ if (-not $SkipRuntime) {
     }
 
     if (-not $runtimeOk) {
-        Write-Warn2 'Python 运行时预置失败，安装包将改用 uv.exe 兜底（首次启动需联网准备环境）'
+        Write-Warn2 'Python runtime could not be bundled; the installer will fall back to uv.exe (first start needs network access to prepare the environment)'
     }
 }
 if (-not $runtimeOk) {
-    # 3c. uv.exe 兜底：本机已装的优先，网络下载次之
+    # 3c. uv.exe fallback: an installed uv.exe first, a download otherwise
     $uvSource = Find-LocalUv
     if ($uvSource) {
-        Write-Step ('使用本机已有的 uv.exe 作为兜底运行时准备工具：' + $uvSource)
+        Write-Step ('Using the uv.exe already on this machine as the runtime fallback tool: ' + $uvSource)
         $uvExeStaged = $uvSource
     } else {
-        Write-Step '下载 uv.exe（兜底运行时准备工具）…'
+        Write-Step 'Downloading uv.exe (runtime fallback tool)...'
         $uvZip = Join-Path $env:TEMP 'wb-uv.zip'
         Invoke-Curl $UvUrl $uvZip
         $uvTmp = Join-Path $env:TEMP ('wb-uv-' + [Guid]::NewGuid().ToString('N'))
@@ -542,21 +548,21 @@ if (-not $runtimeOk) {
         Expand-Archive $uvZip $uvTmp -Force
         Remove-Item $uvZip -Force
         $uvExeStaged = Join-Path $uvTmp 'uv.exe'
-        if (-not (Test-Path $uvExeStaged)) { throw 'uv.exe 解压失败' }
+        if (-not (Test-Path $uvExeStaged)) { throw 'uv.exe extraction failed' }
     }
 }
 
 
 
-# ── 4. 组装 payload 暂存目录 ────────────────────────────────
-Write-Step '组装 payload…'
+# ── 4. Assemble the payload staging folder ────────────────────────────────
+Write-Step 'Assembling payload...'
 New-Item -ItemType Directory $stageDir -Force | Out-Null
 
 Copy-Tree (Join-Path $repoRoot 'server') (Join-Path $stageDir 'server') @('__pycache__') @('*.pyc')
 Copy-Tree (Join-Path $repoRoot 'web\out') (Join-Path $stageDir 'web\out')
 Copy-Tree (Join-Path $repoRoot 'deploy') (Join-Path $stageDir 'deploy')
 
-# windows\ 只带运行所需脚本（不携带 launcher 构建工具自身）
+# windows\ ships only the runtime scripts (the launcher build tools themselves stay out)
 $winScripts = @('start.cmd', 'stop.cmd', 'update.cmd', 'start.ps1', 'stop.ps1', 'update.ps1',
     'service-tools.ps1', 'prepare.ps1', 'python-env.ps1', 'README.md')
 $stageWindows = Join-Path $stageDir 'windows'
@@ -566,7 +572,7 @@ foreach ($name in $winScripts) {
     if (Test-Path $source) { Copy-Item $source $stageWindows -Force }
 }
 
-# 用户文档白名单（与 release.yml 的 docs-pack 名单保持一致）
+# User docs whitelist (keep in sync with the docs-pack list in release.yml)
 $docsList = @('usage.md', 'features.md', 'screenshots.md', 'development.md', 'security-notes.md',
     'api-tokens.md', 'account-proxy-routes.md', 'SECURITY-AUDIT.md', 'release-signing.md')
 $stageDocs = Join-Path $stageDir 'docs'
@@ -574,26 +580,26 @@ New-Item -ItemType Directory $stageDocs -Force | Out-Null
 foreach ($name in $docsList) {
     $source = Join-Path (Join-Path $repoRoot 'docs') $name
     if (Test-Path $source) { Copy-Item $source $stageDocs -Force }
-    else { Write-Warn2 ('用户文档缺失：docs\' + $name) }
+    else { Write-Warn2 ('User doc missing: docs\' + $name) }
 }
 if (Test-Path (Join-Path $repoRoot 'docs\images')) {
     Copy-Tree (Join-Path $repoRoot 'docs\images') (Join-Path $stageDocs 'images')
 }
 
-foreach ($name in @('.env.example', 'README.md', 'README.en.md', 'CHANGELOG.md', 'LICENSE',
+foreach ($name in @('.env.example', 'README.md', 'README.zh.md', 'CHANGELOG.md', 'LICENSE',
         'Dockerfile', 'docker-compose.yml')) {
     $source = Join-Path $repoRoot $name
     if (Test-Path $source) { Copy-Item $source $stageDir -Force }
-    else { Write-Warn2 ('根文件缺失：' + $name) }
+    else { Write-Warn2 ('Root file missing: ' + $name) }
 }
 
-# 版本标记（面板与更新脚本读取）
+# Version marker (read by the web panel and the updater)
 $version = (& git describe --tags --always 2>$null)
 if (-not $version) { $version = 'dev' }
 [System.IO.File]::WriteAllText((Join-Path $stageDir '.version'), $version, (New-Object System.Text.UTF8Encoding($false)))
 
-# 将 git 版本转换为 Windows 可接受的四段数字版本：
-# v1.0.85-3-gabcdef → 1.0.85.3；无可解析版本时使用 0.0.0.0。
+# Convert the git version to a four-part numeric version Windows accepts:
+# v1.0.85-3-gabcdef -> 1.0.85.3; 0.0.0.0 when nothing parses.
 function ConvertTo-AssemblyVersion($gitVersion) {
     if ($gitVersion -match '^v?(\d+)\.(\d+)\.(\d+)(?:-(\d+)-g[0-9a-f]+)?') {
         $revision = if ($Matches[4]) { [int]$Matches[4] } else { 0 }
@@ -614,28 +620,28 @@ if ($runtimeOk) {
     Copy-Item $uvExeStaged (Join-Path $uvDir 'uv.exe') -Force
 }
 
-# ── 5. 压缩 payload ─────────────────────────────────────────
-Write-Step '压缩 payload…'
+# ── 5. Compress the payload ─────────────────────────────────────────
+Write-Step 'Compressing payload...'
 $zipPath = Join-Path $env:TEMP 'wb-payload.zip'
 if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem | Out-Null
 [System.IO.Compression.ZipFile]::CreateFromDirectory(
     $stageDir, $zipPath, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
-# ── 6. 编译安装器 exe（payload 作为资源内嵌）────────────────
-Write-Step '编译安装器 exe（csc）…'
+# ── 6. Compile the installer exe (payload embedded as a resource)────────────────
+Write-Step 'Compiling the installer exe (csc)...'
 $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
 if (-not (Test-Path $csc)) { $csc = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319\csc.exe' }
-if (-not (Test-Path $csc)) { throw '未找到 csc.exe（需要 .NET Framework 4.x 自带编译器）' }
+if (-not (Test-Path $csc)) { throw 'csc.exe not found (the compiler that ships with .NET Framework 4.x is required)' }
 
 $iconPath = Join-Path $repoRoot 'web\public\favicon\favicon.ico'
-if (-not (Test-Path $iconPath)) { throw '缺少图标文件：web\public\favicon\favicon.ico' }
+if (-not (Test-Path $iconPath)) { throw 'Icon file missing: web\public\favicon\favicon.ico' }
 
 New-Item -ItemType Directory $distDir -Force | Out-Null
 $outExe = Join-Path $distDir 'WorkBuddyManagerSetup.exe'
 if (Test-Path $outExe) { Remove-Item $outExe -Force }
 
-# 生成程序集元数据，写入 exe 的文件属性版本号
+# Generated assembly metadata puts the version in the exe's file properties
 $assemblyInfoPath = Join-Path $env:TEMP ('wb-assembly-info-' + [Guid]::NewGuid().ToString('N') + '.cs')
 $assemblyInfo = @"
 using System.Reflection;
@@ -649,7 +655,7 @@ using System.Reflection;
 [System.IO.File]::WriteAllText($assemblyInfoPath, $assemblyInfo, (New-Object System.Text.UTF8Encoding($false)))
 
 $sourceFiles = @(Get-ChildItem (Join-Path $scriptDir 'src\*.cs') | ForEach-Object { $_.FullName })
-if ($sourceFiles.Count -eq 0) { throw '未找到 C# 源文件：windows\launcher\src\*.cs' }
+if ($sourceFiles.Count -eq 0) { throw 'C# source files not found: windows\launcher\src\*.cs' }
 $sources = $sourceFiles + $assemblyInfoPath
 
 & $csc -nologo -target:winexe -codepage:65001 -optimize+ `
@@ -658,14 +664,14 @@ $sources = $sourceFiles + $assemblyInfoPath
     ('-out:' + $outExe) `
     -reference:System.dll,System.Core.dll,System.Drawing.dll,System.Windows.Forms.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll,Microsoft.CSharp.dll `
     $sources
-if ($LASTEXITCODE -ne 0) { throw 'csc 编译失败' }
+if ($LASTEXITCODE -ne 0) { throw 'csc compile failed' }
 Remove-Item $assemblyInfoPath -Force -ErrorAction SilentlyContinue
 
-# ── 7. 报告与清理 ───────────────────────────────────────────
+# ── 7. Report and clean up ───────────────────────────────────────────
 $zipMB = [math]::Round((Get-Item $zipPath).Length / 1MB, 1)
 $exeMB = [math]::Round((Get-Item $outExe).Length / 1MB, 1)
-# 与 CI 产物同构：安装包旁边留一份 `.sha256`，下载/分发后能直接核对。
-# 本地构建没有发布说明可写摘要，不让用户自己去算就是唯一可行的替代。
+# Same layout as the CI artifact: a `.sha256` beside the installer for verification after download.
+# Local builds have no release notes to carry the digest; this file spares the user from computing it.
 $exeHash = Get-FileSha256 $outExe
 [System.IO.File]::WriteAllText(
     ($outExe + '.sha256'),
@@ -675,12 +681,12 @@ Remove-Item $stageDir -Recurse -Force -ErrorAction SilentlyContinue
 
 Write-Host ''
 Write-Host '==================================' -ForegroundColor Green
-Write-Host ' 构建完成' -ForegroundColor Green
-Write-Host (' 安装包：' + $outExe) -ForegroundColor Green
-Write-Host (' 体积：' + $exeMB + ' MB（内嵌 payload ' + $zipMB + ' MB）') -ForegroundColor Green
-Write-Host (' sha256：' + $exeHash) -ForegroundColor Green
-Write-Host (' 校验文件：' + $outExe + '.sha256') -ForegroundColor Green
-if ($runtimeOk) { Write-Host ' Python 运行时：已预置（安装后零下载启动）' -ForegroundColor Green }
-else { Write-Host ' Python 运行时：uv.exe 兜底（首次启动需联网）' -ForegroundColor Yellow }
-if (-not $SkipUpstream) { Write-Host ' 上游网关：wb2api.exe 已打包' -ForegroundColor Green }
+Write-Host ' Build complete' -ForegroundColor Green
+Write-Host (' Installer: ' + $outExe) -ForegroundColor Green
+Write-Host (' Size: ' + $exeMB + ' MB (embedded payload ' + $zipMB + ' MB)') -ForegroundColor Green
+Write-Host (' sha256: ' + $exeHash) -ForegroundColor Green
+Write-Host (' Checksum file: ' + $outExe + '.sha256') -ForegroundColor Green
+if ($runtimeOk) { Write-Host ' Python runtime: bundled (starts after install with no download)' -ForegroundColor Green }
+else { Write-Host ' Python runtime: uv.exe fallback (first start needs network access)' -ForegroundColor Yellow }
+if (-not $SkipUpstream) { Write-Host ' Upstream gateway: wb2api.exe bundled' -ForegroundColor Green }
 Write-Host '==================================' -ForegroundColor Green

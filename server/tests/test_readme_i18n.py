@@ -1,4 +1,4 @@
-"""双语文档（README.md / README.en.md）的同步守卫。
+"""双语文档（README.md / README.zh.md）的同步守卫。
 
 维护两份 README 最容易出的问题是**只改一份**：改了中文忘了英文，或者反过来。
 后果是两种语言的用户看到的内容不一致——尤其安全说明、部署步骤这类内容，
@@ -81,12 +81,12 @@ class BilingualReadmeTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls) -> None:
-        cls.cn = _read('README.md')
-        cls.en = _read('README.en.md')
+        cls.en = _read('README.md')
+        cls.cn = _read('README.zh.md')
 
     def test_both_exist(self) -> None:
         self.assertTrue((_ROOT / 'README.md').is_file())
-        self.assertTrue((_ROOT / 'README.en.md').is_file())
+        self.assertTrue((_ROOT / 'README.zh.md').is_file())
 
     def test_same_top_level_sections(self) -> None:
         cn, en = _headings(self.cn, 2), _headings(self.en, 2)
@@ -148,13 +148,13 @@ class BilingualReadmeTest(unittest.TestCase):
 
     def test_language_links_present(self) -> None:
         """两份文档都要有互跳链接，否则另一语言用户找不到入口。"""
-        self.assertIn('README.en.md', self.cn, '中文版没有指向英文版的链接')
-        self.assertIn('](README.md)', self.en, '英文版没有指向中文版的链接')
+        self.assertIn('README.zh.md', self.en, '英文版没有指向中文版的链接')
+        self.assertIn('](README.md)', self.cn, '中文版没有指向英文版的链接')
 
     def test_mutual_links_near_top(self) -> None:
         """切换链接要在开头（而不是埋在文末）——否则用户看不到。"""
-        for text, needle, name in ((self.cn, 'README.en.md', '中文'),
-                                   (self.en, '](README.md)', '英文')):
+        for text, needle, name in ((self.en, 'README.zh.md', '英文'),
+                                   (self.cn, '](README.md)', '中文')):
             idx = text.find(needle)
             self.assertGreaterEqual(idx, 0)
             line_no = text[:idx].count('\n') + 1
@@ -167,19 +167,19 @@ class ReadmeShippedEverywhereTest(unittest.TestCase):
 
     def test_release_package_includes_en(self) -> None:
         wf = (_ROOT / '.github' / 'workflows' / 'release.yml').read_text(encoding='utf-8')
-        self.assertIn('README.en.md', wf, '发布包没打进 README.en.md')
+        self.assertIn('README.md', wf, '发布包没打进 README.md')
 
     def test_updater_syncs_en(self) -> None:
         """一键更新会同步文档——英文版也要在列表里，否则更新后还是旧的。"""
         upd = (_ROOT / 'deploy' / 'update.py').read_text(encoding='utf-8')
         m = re.search(r"for name in \(([^)]+)\):", upd)
         self.assertIsNotNone(m, '找不到文档同步列表')
-        self.assertIn('README.en.md', m.group(1),
-                      '更新器的文档同步列表缺 README.en.md')
+        self.assertIn('README.zh.md', m.group(1),
+                      '更新器的文档同步列表缺 README.zh.md')
 
     def test_installer_copies_en(self) -> None:
         sh = (_ROOT / 'deploy' / 'install.sh').read_text(encoding='utf-8')
-        self.assertIn('README.en.md', sh, '安装脚本没复制 README.en.md')
+        self.assertIn('README.zh.md', sh, '安装脚本没复制 README.zh.md')
 
     def test_changelog_stays_chinese_only(self) -> None:
         """变更日志只有中文——这是**有意的**，不是漏译。

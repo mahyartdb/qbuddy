@@ -92,36 +92,36 @@ if ($win -eq [IntPtr]::Zero) { Write-Host 'FAIL: 控制窗口未出现'; $proc.K
 Write-Host 'OK: 控制窗口出现'
 
 # ── 1. 重启按钮 ─────────────────────────────────────────
-$startBtn = [WbWin]::FindChild($win, 'BUTTON', '启动项目')
+$startBtn = [WbWin]::FindChild($win, 'BUTTON', 'Start Project')
 [WbWin]::Click($startBtn)
-if (Wait-Healthy 150) { Write-Host 'OK: 启动项目 → 服务就绪' } else { Check $false '启动项目'; $proc.Kill(); exit 1 }
+if (Wait-Healthy 150) { Write-Host 'OK: Start Project → service ready' } else { Check $false 'Start Project'; $proc.Kill(); exit 1 }
 
-$restartBtn = [WbWin]::FindChild($win, 'BUTTON', '重启项目')
-if ($restartBtn -eq [IntPtr]::Zero) { Check $false '找到重启按钮'; $proc.Kill(); exit 1 }
+$restartBtn = [WbWin]::FindChild($win, 'BUTTON', 'Restart Project')
+if ($restartBtn -eq [IntPtr]::Zero) { Check $false 'found the restart button'; $proc.Kill(); exit 1 }
 [WbWin]::Click($restartBtn)
-Write-Host 'OK: 已点击「重启项目」，等待服务恢复…'
+Write-Host 'OK: clicked Restart Project, waiting for the service to come back…'
 $restarted = $false
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
-# 重启经历「停止→启动」：等待健康检查在 90 秒内恢复
+# A restart goes stop → start: wait for the health check to recover within 90 seconds
 $restarted = Wait-Healthy 90
-Check $restarted '重启项目后服务恢复运行中'
+Check $restarted 'service is running again after Restart Project'
 
-# ── 2. X → 取消 ─────────────────────────────────────────
+# ── 2. X → Cancel ─────────────────────────────────────────
 [WbWin]::ClickCloseButton($win)
 $dlg = Wait-CloseDialog $proc $win 4
-Check ($dlg -ne [IntPtr]::Zero) '点 X 弹出关闭选择对话框'
-$cancelBtn = [WbWin]::FindChild($dlg, 'BUTTON', '取消')
+Check ($dlg -ne [IntPtr]::Zero) 'clicking X opens the close-choice dialog'
+$cancelBtn = [WbWin]::FindChild($dlg, 'BUTTON', 'Cancel')
 [WbWin]::Click($cancelBtn)
 Start-Sleep -Seconds 1
-Check ([WbWin]::IsWindowVisible($win) -and [WbTop]::FindProcessWindow($proc.Id, $win) -eq [IntPtr]::Zero) '点「取消」后窗口保留'
+Check ([WbWin]::IsWindowVisible($win) -and [WbTop]::FindProcessWindow($proc.Id, $win) -eq [IntPtr]::Zero) 'window stays after Cancel'
 
-# ── 3. X → 最小化到托盘（勾选记住）─────────────────────
+# ── 3. X → Minimize to Tray (remember the choice) ─────────
 [WbWin]::ClickCloseButton($win)
 $dlg = Wait-CloseDialog $proc $win 4
-Check ($dlg -ne [IntPtr]::Zero) '再次点 X 弹出对话框'
-$remember = [WbWin]::FindChildByPrefix($dlg, 'BUTTON', '记住我的选择')
+Check ($dlg -ne [IntPtr]::Zero) 'clicking X again opens the dialog'
+$remember = [WbWin]::FindChildByPrefix($dlg, 'BUTTON', 'Remember my choice')
 if ($remember -ne [IntPtr]::Zero) { [WbWin]::Click($remember) }
-$minBtn = [WbWin]::FindChild($dlg, 'BUTTON', '最小化到托盘')
+$minBtn = [WbWin]::FindChild($dlg, 'BUTTON', 'Minimize to Tray')
 [WbWin]::Click($minBtn)
 Start-Sleep -Seconds 1
 $proc.Refresh()
@@ -149,18 +149,18 @@ $pair = Start-Launcher
 $proc = $pair[0]
 $win = $pair[1]
 # 先把服务启动起来，再验证「退出启动器不影响后台服务」
-$startBtn = [WbWin]::FindChild($win, 'BUTTON', '启动项目')
+$startBtn = [WbWin]::FindChild($win, 'BUTTON', 'Start Project')
 [WbWin]::Click($startBtn)
-if (-not (Wait-Healthy 150)) { Check $false '退出测试前启动服务'; $proc.Kill(); exit 1 }
-Write-Host 'OK: 服务已启动（为退出测试准备）'
+if (-not (Wait-Healthy 150)) { Check $false 'start the service before the exit test'; $proc.Kill(); exit 1 }
+Write-Host 'OK: service started (for the exit test)'
 [WbWin]::ClickCloseButton($win)
 $dlg = Wait-CloseDialog $proc $win 4
-$exitBtn = [WbWin]::FindChild($dlg, 'BUTTON', '退出程序')
+$exitBtn = [WbWin]::FindChild($dlg, 'BUTTON', 'Exit Launcher')
 [WbWin]::Click($exitBtn)
 Start-Sleep -Seconds 2
 $proc.Refresh()
-Check $proc.HasExited '点「退出程序」后启动器进程退出'
-Check (Wait-Healthy 10) '退出启动器后项目服务继续在后台运行'
+Check $proc.HasExited 'launcher process exits after Exit Launcher'
+Check (Wait-Healthy 10) 'project service keeps running in the background after the launcher exits'
 
 # ── 收尾 ────────────────────────────────────────────────
 & (Join-Path $installDir 'windows\service-tools.ps1') stop 2>&1 | Out-Null
