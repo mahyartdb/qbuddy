@@ -16,7 +16,7 @@
 [![Issues](https://img.shields.io/github/issues/mahyartdb/qbuddy?color=f59e0b&label=反馈)](https://github.com/mahyartdb/qbuddy/issues)
 [![Stars](https://img.shields.io/github/stars/mahyartdb/qbuddy?color=f5c542&label=Stars)](https://github.com/mahyartdb/qbuddy)
 
-[English](README.md) · **简体中文** ｜ 本项目在 [LINUX DO](https://opensource.community) 社区发布与交流
+[English](README.md) · **简体中文**
 
 <p align="center">
   <strong>⚠️ 使用边界：</strong>本项目只用于管理<strong>本人及亲属自愿授权</strong>的账号；禁止批量注册、账号交易、代注册、接码、盗号、绕过平台风控，以及任何商业转售或盈利性用途。使用即表示你已阅读并同意<a href="#使用边界与免责声明">完整免责声明</a>。
@@ -319,8 +319,6 @@ CI 会构建前端、打包产物、从 CHANGELOG 提取对应版本段落作为
 
 ## 致谢
 
-- [**LINUX DO**](https://opensource.community) —— 本项目的发布与交流社区
-- [**opensource-ui/cdk**](https://github.com/opensource-ui/cdk)（MIT）—— 界面设计令牌与浮动底栏组件来源，本项目 UI 视觉与其保持一致
 - [**Sliverkiss/workbuddy2api**](https://github.com/Sliverkiss/workbuddy2api) —— 底层账号池与 OpenAI 兼容代理（MIT；源码随本项目的发布包分发，版权归原作者）
 - [**lbjlaq/Antigravity-Manager**](https://github.com/lbjlaq/Antigravity-Manager) —— 管理端功能形态参考
 
