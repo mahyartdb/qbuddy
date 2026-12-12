@@ -256,14 +256,16 @@ if (-not $webCacheValid) {
         # npm ci commonly fails when antivirus locks or denies the configured cache folder (EPERM) or
         # real-time scanning breaks the node_modules unpack (TAR_ENTRY_ERROR): retry once with a clean
         # temp cache after removing the half-written node_modules
-        & npm ci --no-audit --no-fund
+        # allow-remote: the lockfile resolves one package (react-obj-view) to a tarball URL,
+        # which npm >= 12 refuses by default (EALLOWREMOTE)
+        & npm ci --no-audit --no-fund --allow-remote=all
         if ($LASTEXITCODE -ne 0) {
             Write-Warn2 'npm ci failed (the cache folder may be busy or locked by antivirus); retrying with a temp cache...'
             if (Test-Path node_modules) {
                 Remove-Item node_modules -Recurse -Force -ErrorAction SilentlyContinue
             }
             $fallbackCache = Join-Path $env:TEMP ('wb-npm-cache-' + [Guid]::NewGuid().ToString('N'))
-            & npm ci --no-audit --no-fund --cache $fallbackCache
+            & npm ci --no-audit --no-fund --allow-remote=all --cache $fallbackCache
             if ($LASTEXITCODE -ne 0) { throw 'npm ci failed again with a temp cache; check the antivirus real-time scan settings for the project and npm cache folders' }
         }
         & npm run build:export
