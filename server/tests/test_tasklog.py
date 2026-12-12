@@ -346,7 +346,7 @@ class ParseTaskLines(unittest.TestCase):
         self.assertIn('JSON 解析失败', tasklog.translate_message('unexpected end of JSON input'))
 
     def test_own_chinese_ledger_message_untouched(self) -> None:
-        msg = '余额 +100（1300 → 1400） · 黑天鹅'
+        msg = '余额 +100（1300 → 1400） · 测试账号'
         self.assertEqual(tasklog.translate_message(msg), msg)
 
     def test_unknown_message_falls_back_to_original(self) -> None:

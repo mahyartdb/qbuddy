@@ -45,7 +45,7 @@ $WebBuildRecipeVersion = '3'
 $UpstreamBuildRecipeVersion = '2'
 $RuntimeBuildRecipeVersion = '3'
 
-$UpstreamSrcUrl = 'https://github.com/ithtelab/workbuddy-manager/releases/download/upstream-src/workbuddy2api-src.tar.gz'
+$UpstreamSrcUrl = 'https://github.com/mahyartdb/qbuddy/releases/download/upstream-src/workbuddy2api-src.tar.gz'
 $UvUrl = 'https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip'
 $GoToolchainUrl = 'https://go.dev/dl/go1.27.0.windows-amd64.zip'
 # Use the Windows built-in bsdtar: a GNU tar on PATH treats C:\ paths as "remote host:path"

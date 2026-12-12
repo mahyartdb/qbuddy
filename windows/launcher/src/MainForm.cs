@@ -856,7 +856,7 @@ namespace WorkBuddyLauncher
         // path (see the keep list in InstallerForm.DoInstall).
 
         private const string LatestReleaseApi =
-            "https://api.github.com/repos/ithtelab/workbuddy-manager/releases/latest";
+            "https://api.github.com/repos/mahyartdb/qbuddy/releases/latest";
         private const string SetupAssetName = "WorkBuddyManagerSetup.exe";
 
         private sealed class UpdateInfo

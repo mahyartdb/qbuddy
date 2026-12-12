@@ -28,7 +28,7 @@
 
 services:
   workbuddy-manager:
-    image: ${WB_MANAGER_IMAGE:-ghcr.io/ithtelab/workbuddy-manager:latest}
+    image: ${WB_MANAGER_IMAGE:-ghcr.io/mahyartdb/qbuddy:latest}
     container_name: workbuddy-manager
     restart: unless-stopped
     environment:

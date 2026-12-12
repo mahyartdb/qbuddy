@@ -74,7 +74,7 @@ UPSTREAM_PORT = int(os.environ.get('WB_UPSTREAM_PORT') or 7863)
 # 上游容器名（与上游 compose 的 container_name 一致；面板侧 WB2API_CONTAINER 同名）
 UPSTREAM_CONTAINER = os.environ.get('WB2API_CONTAINER') or 'workbuddy2api'
 MANAGER_PORT = int(os.environ.get('WB_MANAGER_PORT') or 7864)
-MANAGER_REPO = os.environ.get('WB_MANAGER_REPO') or 'ithtelab/workbuddy-manager'
+MANAGER_REPO = os.environ.get('WB_MANAGER_REPO') or 'mahyartdb/qbuddy'
 
 
 def upstream_health_url() -> str:

@@ -194,17 +194,17 @@ class NicknameResolution(unittest.TestCase):
     def test_full_uid_matches(self) -> None:
         got = self._resolve(
             '9b212d8c-f5f7-4ad6-aa20-1d576508c8c1',
-            [{'uid': '9b212d8c-f5f7-4ad6-aa20-1d576508c8c1', 'nickname': '黑天鹅'}],
+            [{'uid': '9b212d8c-f5f7-4ad6-aa20-1d576508c8c1', 'nickname': '测试账号'}],
         )
-        self.assertEqual(got, '黑天鹅')
+        self.assertEqual(got, '测试账号')
 
     def test_truncated_prefix_matches(self) -> None:
         """上游截断后的 8 位前缀也要能对上昵称。"""
         got = self._resolve(
             '9b212d8c',
-            [{'uid': '9b212d8c-f5f7-4ad6-aa20-1d576508c8c1', 'nickname': '黑天鹅'}],
+            [{'uid': '9b212d8c-f5f7-4ad6-aa20-1d576508c8c1', 'nickname': '测试账号'}],
         )
-        self.assertEqual(got, '黑天鹅')
+        self.assertEqual(got, '测试账号')
 
     def test_unknown_uid_returns_empty(self) -> None:
         got = self._resolve('ffffffff', [{'uid': 'aaaaaaaa-1111', 'nickname': '别人'}])
